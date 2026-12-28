@@ -32,15 +32,11 @@ jobs:
         with:
           components: rust-src
       - uses: Swatinem/rust-cache@v2
-      - name: Cache bpf-linker
-        uses: actions/cache@v4
+      - name: Install prebuilt bpf-linker
+        uses: taiki-e/install-action@v2
         with:
-          path: ~/.cargo/bin/bpf-linker
-          key: bpf-linker-${{ runner.os }}-v1
-      - name: Install bpf-linker
-        run: |
-          if [ ! -x ~/.cargo/bin/bpf-linker ]; then
-            RUST_MIN_STACK=16777216 cargo install bpf-linker --locked
-          fi
+          tool: bpf-linker
+      - name: Fetch ahv-ebpf crates
+        run: cargo fetch --manifest-path crates/ahv-ebpf/Cargo.toml --locked
       - name: Clippy (eBPF feature)
         run: cargo clippy --workspace --all-targets --features ahv-runtime/ebpf -- -D warnings
