@@ -27,7 +27,6 @@ fn main() {
             "-Z",
             "build-std=core",
             "--release",
-            "--offline",
             "--target-dir",
             ebpf_target_dir.to_str().expect("valid UTF-8 target dir"),
         ])
