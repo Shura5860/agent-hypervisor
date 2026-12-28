@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Test
+        run: cargo test --workspace
+      - name: Validate example policy
+        run: cargo run -p ahv-cli -- validate --policy hypervisor.example.toml
+
+  ebpf:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: dtolnay/rust-toolchain@nightly
+        with:
+          components: rust-src
+      - uses: Swatinem/rust-cache@v2
+      - name: Cache bpf-linker
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/bpf-linker
+          key: bpf-linker-${{ runner.os }}-v1
+      - name: Install bpf-linker
+        run: |
+          if [ ! -x ~/.cargo/bin/bpf-linker ]; then
+            RUST_MIN_STACK=16777216 cargo install bpf-linker --locked
+          fi
+      - name: Clippy (eBPF feature)
+        run: cargo clippy --workspace --all-targets --features ahv-runtime/ebpf -- -D warnings

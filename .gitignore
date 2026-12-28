@@ -1,0 +1,7 @@
+target/
+.serena/
+AGENTS.md
+.antigravityignore
+agent_hypervisor_teknik_mimari_ve_uygulama_plan.md
+**/*.rs.bk
+*.log

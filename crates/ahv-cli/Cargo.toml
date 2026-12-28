@@ -1,0 +1,26 @@
+[package]
+name = "ahv-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+default = []
+ebpf = ["ahv-runtime/ebpf"]
+
+[[bin]]
+name = "ahv"
+path = "src/main.rs"
+
+[dependencies]
+ahv-core.workspace = true
+ahv-runtime.workspace = true
+ahv-net.workspace = true
+ahv-inference.workspace = true
+ahv-preflight.workspace = true
+ahv-api.workspace = true
+serde_json.workspace = true
+clap.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true

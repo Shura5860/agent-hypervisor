@@ -1,0 +1,32 @@
+[session]
+name = "code-review-agent"
+tenant_id = "org-eng-internal"
+
+[runtime]
+memory_high_mb = 2048
+memory_max_mb = 4096
+max_pids = 64
+max_open_fds = 512
+oom_kill_strategy = "heaviest_child_first"
+allowed_paths = ["/workspace/repo:rw", "/tmp/agent:rw"]
+require_ebpf = false
+strict_cgroups = false
+
+[network.a2a]
+listen_addr = "127.0.0.1:8080"
+max_tokens_per_session = 150000
+livelock_window_turns = 5
+livelock_similarity_threshold = 0.92
+on_livelock = "abort_with_signal"
+
+[inference.kv_guard]
+upstream_url = "http://127.0.0.1:8000"
+enforce_tenant_prefix = true
+ttft_bucket_ms = 20
+probing_rate_limit_rpm = 120
+
+[preflight]
+reference_endpoint = "http://gpu-fp16:8000"
+candidate_endpoint = "http://gpu-fp8:8000"
+max_tool_drift_percent = 2.0
+max_schema_error_percent = 0.5

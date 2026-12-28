@@ -1,0 +1,25 @@
+[Unit]
+Description=Agent Hypervisor (ahv) Proxy Service
+After=network.target
+
+[Service]
+Type=simple
+RuntimeDirectory=ahv
+RuntimeDirectoryMode=0750
+Environment=XDG_RUNTIME_DIR=/run
+ExecStart=/usr/local/bin/ahv proxy --policy /etc/ahv/hypervisor.toml --mode a2a
+Restart=on-failure
+RestartSec=2s
+
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

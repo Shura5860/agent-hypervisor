@@ -1,0 +1,44 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/ahv-core",
+    "crates/ahv-ebpf-common",
+    "crates/ahv-runtime",
+    "crates/ahv-net",
+    "crates/ahv-inference",
+    "crates/ahv-preflight",
+    "crates/ahv-api",
+    "crates/ahv-cli",
+]
+exclude = [
+    "crates/ahv-ebpf",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-only"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+toml = "0.8"
+thiserror = "2"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+clap = { version = "4", features = ["derive"] }
+uuid = { version = "1", features = ["v4", "serde"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time", "signal"] }
+hyper = { version = "1", features = ["http1", "server", "client"] }
+hyper-util = { version = "0.1", features = ["tokio", "http1", "client-legacy"] }
+http-body-util = "0.1"
+bytes = "1"
+serde_json = "1"
+rsb-sandbox = { version = "0.3.0", default-features = false }
+aifuzzer-mutators = { git = "https://github.com/Shura5860/aifuzzer", branch = "main" }
+ahv-core = { path = "crates/ahv-core" }
+ahv-ebpf-common = { path = "crates/ahv-ebpf-common" }
+ahv-runtime = { path = "crates/ahv-runtime" }
+ahv-net = { path = "crates/ahv-net" }
+ahv-inference = { path = "crates/ahv-inference" }
+ahv-preflight = { path = "crates/ahv-preflight" }
+ahv-api = { path = "crates/ahv-api" }

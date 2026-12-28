@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ahv — Agent Hypervisor Console</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand-group">
+        <div class="brand-badge">ahv</div>
+        <span class="brand-version" id="top-version">v0.1.0</span>
+      </div>
+
+      <nav class="top-nav" aria-label="Primary navigation">
+        <button type="button" class="nav-tab active" data-view="sessions">Sessions</button>
+        <button type="button" class="nav-tab" data-view="audit">Governance &amp; Audit</button>
+        <button type="button" class="nav-tab" data-view="preflight">Preflight</button>
+        <button type="button" class="nav-tab" data-view="security">Host &amp; Security</button>
+        <button type="button" class="nav-tab" data-view="connection">Connection</button>
+      </nav>
+
+      <div class="top-meta">
+        <span class="meta-item mono" id="top-endpoint">127.0.0.1:9090</span>
+        <span class="meta-sep">|</span>
+        <span class="meta-item" id="top-landlock">Landlock ABI —</span>
+        <span class="meta-sep">|</span>
+        <span class="sync-label" id="top-sync">Waiting</span>
+      </div>
+    </header>
+
+    <div class="auth-banner hidden" id="auth-banner" role="alert">
+      <span id="auth-banner-text">Authentication required. Provide a valid Bearer token to view live sessions.</span>
+      <button type="button" class="btn btn-sm btn-primary" id="auth-banner-btn">Open Connection</button>
+    </div>
+
+    <main class="main-content">
+      <!-- Sessions View -->
+      <section class="view active" id="view-sessions" aria-label="Sessions">
+        <section class="telemetry-strip" aria-label="Aggregate telemetry">
+          <div class="telemetry-cell">
+            <div class="telemetry-head">
+              <span class="telemetry-label">ACTIVE SESSIONS</span>
+              <span class="telemetry-arrow" aria-hidden="true">-></span>
+            </div>
+            <div class="telemetry-body">
+              <div class="telemetry-value-wrap">
+                <span class="telemetry-value mono" id="kpi-sessions">0</span>
+              </div>
+              <div class="telemetry-viz" id="kpi-sessions-viz"></div>
+            </div>
+          </div>
+
+          <div class="telemetry-cell">
+            <div class="telemetry-head">
+              <span class="telemetry-label">SUBPROCESSES</span>
+              <span class="telemetry-arrow" aria-hidden="true">-></span>
+            </div>
+            <div class="telemetry-body">
+              <div class="telemetry-value-wrap">
+                <span class="telemetry-value mono" id="kpi-pids">0</span>
+                <span class="telemetry-sub mono" id="kpi-pids-peak">peak 0</span>
+              </div>
+              <div class="telemetry-bar-track">
+                <div class="telemetry-bar-fill" id="kpi-pids-bar" style="width: 0%"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="telemetry-cell">
+            <div class="telemetry-head">
+              <span class="telemetry-label">AGGREGATE RSS</span>
+              <span class="telemetry-arrow" aria-hidden="true">-></span>
+            </div>
+            <div class="telemetry-body">
+              <div class="telemetry-value-wrap">
+                <span class="telemetry-value mono" id="kpi-rss">0 B</span>
+                <span class="telemetry-sub mono" id="kpi-rss-peak">/ 0 B peak</span>
+              </div>
+              <div class="telemetry-bar-track">
+                <div class="telemetry-bar-fill" id="kpi-rss-bar" style="width: 0%"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="telemetry-cell">
+            <div class="telemetry-head">
+              <span class="telemetry-label">OOM MITIGATIONS</span>
+              <span class="telemetry-arrow" aria-hidden="true">-></span>
+            </div>
+            <div class="telemetry-body">
+              <div class="telemetry-value-wrap">
+                <span class="telemetry-value mono" id="kpi-oom">0</span>
+                <span class="telemetry-sub">kills</span>
+              </div>
+              <div class="telemetry-viz" id="kpi-oom-viz"></div>
+            </div>
+          </div>
+        </section>
+
+        <div class="split-pane">
+          <!-- Left: Active Agent Sessions Table -->
+          <section class="panel sessions-panel" aria-label="Active Agent Sessions">
+            <div class="panel-header">
+              <h2 class="panel-title">Active Agent Sessions</h2>
+              <span class="panel-meta mono" id="sessions-count-meta">0 total</span>
+            </div>
+
+            <div class="toolbar">
+              <div class="search-wrap">
+                <input
+                  type="search"
+                  id="session-search"
+                  class="input-control"
+                  placeholder="Filter sessions..."
+                  autocomplete="off"
+                  spellcheck="false"
+                >
+                <kbd class="kbd-hint">/</kbd>
+              </div>
+              <div class="filter-group" role="group" aria-label="Tracker filter">
+                <button type="button" class="filter-btn active" data-filter="all">All (<span id="count-all">0</span>)</button>
+                <button type="button" class="filter-btn" data-filter="ebpf">eBPF (<span id="count-ebpf">0</span>)</button>
+                <button type="button" class="filter-btn" data-filter="procfs">Procfs (<span id="count-procfs">0</span>)</button>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table class="sessions-table">
+                <thead>
+                  <tr>
+                    <th>STATUS</th>
+                    <th>ID / SESSION NAME</th>
+                    <th>PID</th>
+                    <th>RSS / PEAK</th>
+                    <th>TRACKER</th>
+                    <th>EGRESS</th>
+                    <th>ACTIVITY</th>
+                  </tr>
+                </thead>
+                <tbody id="sessions-tbody">
+                  <tr>
+                    <td colspan="7" class="empty-cell">No active sessions reported.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <!-- Right: Always-visible Live Session Inspector -->
+          <section class="panel inspector-panel" aria-label="Session Inspector">
+            <div class="panel-header inspector-header">
+              <div class="inspector-title-group">
+                <h2 class="panel-title" id="insp-title">Session: —</h2>
+              </div>
+              <div class="inspector-meta-group">
+                <span class="mono muted" id="insp-pid">PID: —</span>
+                <span class="status-tag" id="insp-status">IDLE</span>
+              </div>
+            </div>
+
+            <div class="inspector-actions">
+              <button type="button" class="btn btn-primary" id="btn-refresh-tree" disabled>Refresh Tree</button>
+              <button type="button" class="btn btn-danger-outline" id="btn-kill-tree" disabled>Kill Tree</button>
+              <button type="button" class="btn" id="btn-copy-id" disabled>Copy ID</button>
+            </div>
+
+            <div class="subpanel">
+              <div class="subpanel-head">
+                <span class="subpanel-title">Linux Subprocess Tree</span>
+                <span class="subpanel-meta mono" id="insp-tree-meta">—</span>
+              </div>
+              <pre class="tree-view mono" id="insp-tree">Select an active session to inspect its process tree.</pre>
+            </div>
+
+            <div class="charts-grid">
+              <div class="subpanel chart-card">
+                <div class="subpanel-head">
+                  <span class="subpanel-title">Memory RSS &amp; Peak</span>
+                  <span class="chart-legend">
+                    <span class="legend-item legend-accent">RSS</span>
+                    <span class="legend-item legend-muted">Peak</span>
+                  </span>
+                </div>
+                <div class="chart-canvas" id="chart-memory"></div>
+                <div class="chart-foot mono" id="chart-memory-foot">RSS: — / Peak: —</div>
+              </div>
+
+              <div class="subpanel chart-card">
+                <div class="subpanel-head">
+                  <span class="subpanel-title">Processes &amp; Open FDs</span>
+                  <span class="chart-legend">
+                    <span class="legend-item legend-accent">PIDs</span>
+                    <span class="legend-item legend-muted">FDs</span>
+                  </span>
+                </div>
+                <div class="chart-canvas" id="chart-procs"></div>
+                <div class="chart-foot mono" id="chart-procs-foot">PIDs: — / Open FDs: —</div>
+              </div>
+            </div>
+
+            <div class="subpanel">
+              <div class="subpanel-head">
+                <span class="subpanel-title">Landlock Sandbox &amp; Security Matrix</span>
+                <span class="subpanel-meta mono" id="insp-tenant">tenant: —</span>
+              </div>
+              <div class="matrix-rows" id="insp-matrix">
+                <div class="matrix-row"><span class="matrix-key">Tracker</span><span class="matrix-val mono">—</span></div>
+                <div class="matrix-row"><span class="matrix-key">Cgroup v2</span><span class="matrix-val mono">—</span></div>
+                <div class="matrix-row"><span class="matrix-key">Egress / Proxies</span><span class="matrix-val mono">—</span></div>
+                <div class="matrix-row"><span class="matrix-key">Landlock ABI</span><span class="matrix-val mono">—</span></div>
+              </div>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <!-- Governance & Audit View -->
+      <section class="view" id="view-audit" aria-label="Governance and Audit">
+        <section class="telemetry-strip" aria-label="Audit summary">
+          <div class="telemetry-cell">
+            <div class="telemetry-head">
+              <span class="telemetry-label">A2A LIVELOCKS</span>
+              <span class="telemetry-arrow" aria-hidden="true">-&gt;</span>
+            </div>
+            <div class="telemetry-body">
+              <span class="telemetry-value mono" id="audit-kpi-livelocks">0</span>
+              <span class="telemetry-sub">tripped</span>
+            </div>
+          </div>
+
+          <div class="telemetry-cell">
+            <div class="telemetry-head">
+              <span class="telemetry-label">BUDGET TRIPS</span>
+              <span class="telemetry-arrow" aria-hidden="true">-&gt;</span>
+            </div>
+            <div class="telemetry-body">
+              <span class="telemetry-value mono" id="audit-kpi-budgets">0</span>
+              <span class="telemetry-sub">aborted</span>
+            </div>
+          </div>
+
+          <div class="telemetry-cell">
+            <div class="telemetry-head">
+              <span class="telemetry-label">KV PROBING / TTFT</span>
+              <span class="telemetry-arrow" aria-hidden="true">-&gt;</span>
+            </div>
+            <div class="telemetry-body">
+              <span class="telemetry-value mono" id="audit-kpi-kv">0</span>
+              <span class="telemetry-sub">events</span>
+            </div>
+          </div>
+
+          <div class="telemetry-cell">
+            <div class="telemetry-head">
+              <span class="telemetry-label">TOTAL AUDIT EVENTS</span>
+              <span class="telemetry-arrow" aria-hidden="true">-&gt;</span>
+            </div>
+            <div class="telemetry-body">
+              <span class="telemetry-value mono" id="audit-kpi-total">0</span>
+              <span class="telemetry-sub" id="audit-kpi-oom">0 OOM</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel audit-panel">
+          <div class="panel-header">
+            <h2 class="panel-title">Persistent Audit Trail</h2>
+            <div class="form-actions">
+              <button type="button" class="btn btn-sm" id="btn-refresh-audit">Refresh</button>
+              <button type="button" class="btn btn-sm btn-primary" id="btn-export-otlp">Export OTLP JSON</button>
+            </div>
+          </div>
+
+          <div class="toolbar">
+            <div class="filter-group" role="group" aria-label="Audit category filter">
+              <button type="button" class="audit-filter-btn active" data-audit-cat="all">All</button>
+              <button type="button" class="audit-filter-btn" data-audit-cat="runtime">Runtime</button>
+              <button type="button" class="audit-filter-btn" data-audit-cat="a2a">A2A</button>
+              <button type="button" class="audit-filter-btn" data-audit-cat="kv_guard">KV-Guard</button>
+              <button type="button" class="audit-filter-btn" data-audit-cat="preflight">Preflight</button>
+              <button type="button" class="audit-filter-btn" data-audit-cat="security">Security</button>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table class="sessions-table">
+              <thead>
+                <tr>
+                  <th>TIME</th>
+                  <th>CATEGORY</th>
+                  <th>EVENT</th>
+                  <th>SEVERITY</th>
+                  <th>SESSION / TENANT</th>
+                  <th>SUMMARY</th>
+                </tr>
+              </thead>
+              <tbody id="audit-tbody">
+                <tr>
+                  <td colspan="6" class="empty-cell">No audit events recorded yet.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+
+      <!-- Preflight View -->
+      <section class="view" id="view-preflight" aria-label="Preflight Drift Reports">
+        <div class="split-pane">
+          <section class="panel">
+            <div class="panel-header">
+              <h2 class="panel-title">Preflight CI Runs</h2>
+              <button type="button" class="btn btn-sm" id="btn-refresh-preflight">Refresh</button>
+            </div>
+            <div class="table-wrap">
+              <table class="sessions-table">
+                <thead>
+                  <tr>
+                    <th>STATUS</th>
+                    <th>TIMESTAMP</th>
+                    <th>CASES</th>
+                    <th>SCHEMA ERR %</th>
+                    <th>TOOL DRIFT %</th>
+                  </tr>
+                </thead>
+                <tbody id="preflight-tbody">
+                  <tr>
+                    <td colspan="5" class="empty-cell">No persisted preflight reports found.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-header">
+              <h2 class="panel-title" id="pf-insp-title">Report Details</h2>
+              <span class="status-tag" id="pf-insp-status">IDLE</span>
+            </div>
+            <div class="subpanel">
+              <div class="subpanel-head">
+                <span class="subpanel-title">Gate Summary</span>
+                <span class="subpanel-meta mono" id="pf-insp-id">—</span>
+              </div>
+              <div class="matrix-rows" id="pf-insp-summary">
+                <div class="matrix-row"><span class="matrix-key">Total Cases</span><span class="matrix-val mono">—</span></div>
+                <div class="matrix-row"><span class="matrix-key">Schema Errors</span><span class="matrix-val mono">—</span></div>
+                <div class="matrix-row"><span class="matrix-key">Tool Drifts</span><span class="matrix-val mono">—</span></div>
+              </div>
+            </div>
+            <div class="subpanel">
+              <div class="subpanel-head">
+                <span class="subpanel-title">Case-by-Case Drift Inspector</span>
+                <span class="subpanel-meta mono" id="pf-cases-meta">0 cases</span>
+              </div>
+              <div class="pf-cases-list" id="pf-cases-list">
+                <div class="empty-inline">Select a preflight run to inspect case drift details.</div>
+              </div>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <!-- Host & Security View -->
+      <section class="view" id="view-security" aria-label="Host and Security">
+        <div class="security-grid">
+          <section class="panel">
+            <div class="panel-header">
+              <h2 class="panel-title">Host Runtime Capabilities</h2>
+              <button type="button" class="btn btn-sm" id="btn-refresh-health">Refresh</button>
+            </div>
+            <div class="detail-list" id="host-capabilities">
+              <div class="detail-row"><span class="detail-key">API Status</span><span class="detail-val mono" id="sec-status">—</span></div>
+              <div class="detail-row"><span class="detail-key">Runtime Version</span><span class="detail-val mono" id="sec-version">—</span></div>
+              <div class="detail-row"><span class="detail-key">Cgroup Backend</span><span class="detail-val mono" id="sec-cgroup">—</span></div>
+              <div class="detail-row"><span class="detail-key">Landlock Net ABI</span><span class="detail-val mono" id="sec-landlock">—</span></div>
+              <div class="detail-row"><span class="detail-key">UDP / RAW Seccomp Jail</span><span class="detail-val mono" id="sec-udp-seccomp">—</span></div>
+            </div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-header">
+              <h2 class="panel-title">Session Tracker Distribution</h2>
+              <span class="panel-meta mono" id="sec-total-sessions">0 active</span>
+            </div>
+            <div class="detail-list">
+              <div class="detail-row"><span class="detail-key">eBPF RingBuf Tracked</span><span class="detail-val mono" id="sec-ebpf-count">0</span></div>
+              <div class="detail-row"><span class="detail-key">Procfs Fallback Tracked</span><span class="detail-val mono" id="sec-procfs-count">0</span></div>
+              <div class="detail-row"><span class="detail-key">Proxied Sessions</span><span class="detail-val mono" id="sec-proxied-count">0</span></div>
+              <div class="detail-row"><span class="detail-key">Total OOM Kills</span><span class="detail-val mono" id="sec-oom-count">0</span></div>
+            </div>
+          </section>
+
+          <section class="panel span-2">
+            <div class="panel-header">
+              <h2 class="panel-title">Enforcement Architecture</h2>
+            </div>
+            <div class="subpanel-grid">
+              <div class="subpanel">
+                <div class="subpanel-head"><span class="subpanel-title">Process &amp; Memory Isolation</span></div>
+                <p class="info-text">Each session executes inside rootless Linux namespaces managed by <code>rsb-sandbox</code> with single-owner cgroup v2 limits (<code>memory.max</code>, <code>pids.max</code>) and a PSI-driven OOM watchdog that prioritizes the heaviest child process before escalating.</p>
+              </div>
+              <div class="subpanel">
+                <div class="subpanel-head"><span class="subpanel-title">Network Egress Enforcement</span></div>
+                <p class="info-text">When A2A or KV-Guard proxies are active, the <code>__net-jail</code> trampoline installs Landlock ABI v4+ TCP port rules allowing outbound <code>CONNECT_TCP</code> strictly to local proxy ports (all TCP bind denied), plus a seccomp-BPF filter blocking <code>AF_INET</code>/<code>AF_INET6</code> non-<code>SOCK_STREAM</code> sockets (UDP/DNS/QUIC/RAW) with <code>EACCES</code>.</p>
+              </div>
+              <div class="subpanel">
+                <div class="subpanel-head"><span class="subpanel-title">Telemetry Collection</span></div>
+                <p class="info-text">With <code>cap_bpf</code>, <code>cap_perfmon</code>, and <code>cap_dac_read_search</code>, <code>ahv</code> attaches tracepoints for fork/exec/exit tracking via BPF RingBuf. Otherwise it degrades transparently to <code>procfs</code> tree snapshots.</p>
+              </div>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <!-- Connection View -->
+      <section class="view" id="view-connection" aria-label="Connection">
+        <div class="connection-grid">
+          <section class="panel">
+            <div class="panel-header">
+              <h2 class="panel-title">Control Plane Connection</h2>
+              <span class="status-tag" id="conn-state-tag">DISCONNECTED</span>
+            </div>
+
+            <form id="connection-form" class="form-stack">
+              <div class="field">
+                <label for="conn-endpoint">API Base URL</label>
+                <input type="text" id="conn-endpoint" class="input-control mono" readonly>
+              </div>
+
+              <div class="field">
+                <label for="conn-token">Bearer Token</label>
+                <input
+                  type="password"
+                  id="conn-token"
+                  class="input-control mono"
+                  placeholder="Enter token if server enforces auth"
+                  autocomplete="off"
+                >
+                <span class="field-hint">Stored locally in this browser (<code>localStorage</code>) and sent via <code>Authorization: Bearer</code> for API calls and <code>?token=</code> for SSE.</span>
+              </div>
+
+              <div class="form-actions">
+                <button type="submit" class="btn btn-primary">Save &amp; Connect</button>
+                <button type="button" class="btn" id="btn-test-conn">Test Health</button>
+                <button type="button" class="btn btn-danger-outline" id="btn-clear-token">Clear Token</button>
+              </div>
+            </form>
+
+            <div class="subpanel conn-message hidden" id="conn-message"></div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-header">
+              <h2 class="panel-title">Live Stream Diagnostics</h2>
+            </div>
+            <div class="detail-list">
+              <div class="detail-row"><span class="detail-key">Transport</span><span class="detail-val mono" id="diag-transport">EventSource (SSE)</span></div>
+              <div class="detail-row"><span class="detail-key">Connection State</span><span class="detail-val mono" id="diag-state">Idle</span></div>
+              <div class="detail-row"><span class="detail-key">Last Sync</span><span class="detail-val mono" id="diag-last-sync">—</span></div>
+              <div class="detail-row"><span class="detail-key">SSE Frames Received</span><span class="detail-val mono" id="diag-frames">0</span></div>
+              <div class="detail-row"><span class="detail-key">Last Error</span><span class="detail-val mono" id="diag-error">None</span></div>
+            </div>
+          </section>
+        </div>
+      </section>
+    </main>
+
+    <footer class="status-bar">
+      <div class="status-left">
+        <span class="mono" id="footer-sync">Sync: initializing</span>
+        <span class="meta-sep">|</span>
+        <span class="mono" id="footer-sessions">0 sessions</span>
+      </div>
+      <div class="status-right">
+        <span class="mono" id="footer-cgroup">cgroup: —</span>
+        <span class="meta-sep">|</span>
+        <span class="mono" id="footer-landlock">Landlock ABI: —</span>
+        <span class="meta-sep">|</span>
+        <span class="mono" id="footer-updated">Updated: —</span>
+      </div>
+    </footer>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

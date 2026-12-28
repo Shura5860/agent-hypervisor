@@ -1,0 +1,18 @@
+[package]
+name = "ahv-preflight"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+ahv-core.workspace = true
+aifuzzer-mutators.workspace = true
+tokio.workspace = true
+hyper.workspace = true
+hyper-util.workspace = true
+http-body-util.workspace = true
+bytes.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+thiserror.workspace = true

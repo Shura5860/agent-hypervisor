@@ -1,0 +1,126 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 420" width="1200" height="420">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0,1.5 L8.5,5 L0,8.5 z" fill="#D97736"/>
+    </marker>
+    <marker id="arrow-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0,1.5 L8.5,5 L0,8.5 z" fill="#66707C"/>
+    </marker>
+    <style>
+      .title { font-family: "DejaVu Sans", sans-serif; font-size: 13px; font-weight: 700; fill: #ECEFF4; }
+      .sub { font-family: "DejaVu Sans Mono", monospace; font-size: 10.5px; fill: #9AA3AE; }
+      .lbl { font-family: "DejaVu Sans", sans-serif; font-size: 10px; font-weight: 700; letter-spacing: 0.7px; fill: #66707C; }
+      .lbl-accent { font-family: "DejaVu Sans", sans-serif; font-size: 10px; font-weight: 700; letter-spacing: 0.7px; fill: #E68A49; }
+      .tag { font-family: "DejaVu Sans Mono", monospace; font-size: 9.5px; font-weight: 700; fill: #E68A49; }
+      .flow-line { stroke: #D97736; stroke-width: 2; stroke-dasharray: 8 6; fill: none; animation: dash 1.2s linear infinite; }
+      .flow-muted { stroke: #66707C; stroke-width: 1.6; stroke-dasharray: 6 5; fill: none; animation: dash 2s linear infinite; }
+      .pulse-box { animation: borderPulse 3.2s ease-in-out infinite; }
+      @keyframes dash {
+        to { stroke-dashoffset: -28; }
+      }
+      @keyframes borderPulse {
+        0%, 100% { stroke: #313944; }
+        50% { stroke: #D97736; }
+      }
+    </style>
+  </defs>
+
+  <rect width="1200" height="420" rx="13" fill="#0E1013" stroke="#242A32" stroke-width="1"/>
+
+  <!-- Header -->
+  <text x="28" y="34" class="title">ahv Runtime &amp; Data-Plane Architecture</text>
+  <text x="1172" y="34" text-anchor="end" class="sub">Single-binary Linux isolation | Zero C dependencies</text>
+  <line x1="28" y1="48" x2="1172" y2="48" stroke="#242A32" stroke-width="1"/>
+
+  <!-- Top Lane: Data Plane -->
+  <text x="28" y="74" class="lbl-accent">DATA PLANE (AGENT -> PROXY -> UPSTREAM)</text>
+
+  <!-- Node 1: Sandboxed Agent -->
+  <rect x="28" y="90" width="256" height="118" rx="13" fill="#14171B" stroke="#313944" stroke-width="1.2" class="pulse-box"/>
+  <rect x="44" y="106" width="112" height="20" rx="5" fill="#191D23" stroke="#313944" stroke-width="1"/>
+  <text x="100" y="120" text-anchor="middle" class="tag">ROOTLESS SANDBOX</text>
+  <text x="44" y="146" class="title">AI Agent Process</text>
+  <text x="44" y="166" class="sub">rsb-sandbox namespaces</text>
+  <text x="44" y="182" class="sub">Landlock TCP + Seccomp UDP</text>
+  <text x="44" y="198" class="sub">cgroup v2 memory / pids</text>
+
+  <!-- Arrow 1 -> 2 -->
+  <path d="M284 149 L340 149" class="flow-line" marker-end="url(#arrow)"/>
+  <text x="312" y="138" text-anchor="middle" class="sub">HTTP</text>
+
+  <!-- Node 2: A2A Proxy -->
+  <rect x="344" y="90" width="248" height="118" rx="13" fill="#14171B" stroke="#D97736" stroke-width="1.2"/>
+  <rect x="360" y="106" width="90" height="20" rx="5" fill="rgba(217,119,54,0.14)" stroke="#D97736" stroke-width="1"/>
+  <text x="405" y="120" text-anchor="middle" class="tag">ahv-net</text>
+  <text x="360" y="146" class="title">A2A Livelock Proxy</text>
+  <text x="360" y="166" class="sub">Similarity window &amp; breaker</text>
+  <text x="360" y="182" class="sub">usage.total_tokens budget</text>
+  <text x="360" y="198" class="sub">4 MiB cap | p50 +0.38 ms</text>
+
+  <!-- Arrow 2 -> 3 -->
+  <path d="M592 149 L648 149" class="flow-line" marker-end="url(#arrow)"/>
+  <text x="620" y="138" text-anchor="middle" class="sub">SSE</text>
+
+  <!-- Node 3: KV-Guard Proxy -->
+  <rect x="652" y="90" width="248" height="118" rx="13" fill="#14171B" stroke="#D97736" stroke-width="1.2"/>
+  <rect x="668" y="106" width="110" height="20" rx="5" fill="rgba(217,119,54,0.14)" stroke="#D97736" stroke-width="1"/>
+  <text x="723" y="120" text-anchor="middle" class="tag">ahv-inference</text>
+  <text x="668" y="146" class="title">KV-Guard Proxy</text>
+  <text x="668" y="166" class="sub">Tenant prefix isolation</text>
+  <text x="668" y="182" class="sub">SSE first-chunk TTFT bucket</text>
+  <text x="668" y="198" class="sub">Probing RPM rate limit</text>
+
+  <!-- Arrow 3 -> 4 -->
+  <path d="M900 149 L956 149" class="flow-line" marker-end="url(#arrow)"/>
+  <text x="928" y="138" text-anchor="middle" class="sub">TLS/HTTP</text>
+
+  <!-- Node 4: Upstream LLM -->
+  <rect x="960" y="90" width="212" height="118" rx="13" fill="#191D23" stroke="#313944" stroke-width="1.2"/>
+  <rect x="976" y="106" width="84" height="20" rx="5" fill="#14171B" stroke="#313944" stroke-width="1"/>
+  <text x="1018" y="120" text-anchor="middle" class="sub">UPSTREAM</text>
+  <text x="976" y="146" class="title">Inference API</text>
+  <text x="976" y="166" class="sub">vLLM / SGLang / Ollama</text>
+  <text x="976" y="182" class="sub">OpenAI-compatible</text>
+  <text x="976" y="198" class="sub">MCP / A2A tools</text>
+
+  <!-- Vertical telemetry connectors -->
+  <path d="M156 208 L156 266" class="flow-muted" marker-end="url(#arrow-muted)"/>
+  <path d="M468 208 L468 238 L600 238 L600 266" class="flow-muted" marker-end="url(#arrow-muted)"/>
+  <path d="M776 208 L776 238 L600 238 L600 266" class="flow-muted"/>
+
+  <!-- Bottom Lane: Control & Observability Plane -->
+  <text x="28" y="254" class="lbl">SUPERVISION, AUDIT &amp; CONTROL PLANE</text>
+
+  <!-- Node 5: eBPF + Watchdog -->
+  <rect x="28" y="268" width="356" height="122" rx="13" fill="#14171B" stroke="#313944" stroke-width="1.2"/>
+  <rect x="44" y="284" width="128" height="20" rx="5" fill="#191D23" stroke="#313944" stroke-width="1"/>
+  <text x="108" y="298" text-anchor="middle" class="tag">ahv-ebpf / runtime</text>
+  <text x="44" y="324" class="title">eBPF Tracker &amp; PSI Watchdog</text>
+  <text x="44" y="344" class="sub">sched_process_{fork,exec,exit} RingBuf</text>
+  <text x="44" y="360" class="sub">pidfd + memory.pressure polling</text>
+  <text x="44" y="376" class="sub">heaviest_child_first SIGKILL mitigation</text>
+
+  <!-- Arrow 5 -> 6 -->
+  <path d="M384 329 L430 329" class="flow-muted" marker-end="url(#arrow-muted)"/>
+
+  <!-- Node 6: Audit & Preflight Store -->
+  <rect x="434" y="268" width="340" height="122" rx="13" fill="#14171B" stroke="#313944" stroke-width="1.2"/>
+  <rect x="450" y="284" width="120" height="20" rx="5" fill="#191D23" stroke="#313944" stroke-width="1"/>
+  <text x="510" y="298" text-anchor="middle" class="tag">ahv-core / preflight</text>
+  <text x="450" y="324" class="title">Audit Trail &amp; Preflight Store</text>
+  <text x="450" y="344" class="sub">Locked audit.jsonl (10 MiB rotation)</text>
+  <text x="450" y="360" class="sub">Persisted drift reports (max 50)</text>
+  <text x="450" y="376" class="sub">OpenTelemetry OTLP/JSON export</text>
+
+  <!-- Arrow 6 -> 7 -->
+  <path d="M774 329 L820 329" class="flow-line" marker-end="url(#arrow)"/>
+
+  <!-- Node 7: Control Plane API & Web Console -->
+  <rect x="824" y="268" width="348" height="122" rx="13" fill="#14171B" stroke="#D97736" stroke-width="1.2"/>
+  <rect x="840" y="284" width="110" height="20" rx="5" fill="rgba(217,119,54,0.14)" stroke="#D97736" stroke-width="1"/>
+  <text x="895" y="298" text-anchor="middle" class="tag">ahv-api + UI</text>
+  <text x="840" y="324" class="title">Control Plane &amp; Web Console</text>
+  <text x="840" y="344" class="sub">Bearer auth (constant-time) + SSE</text>
+  <text x="840" y="360" class="sub">Live process tree + Kill Tree</text>
+  <text x="840" y="376" class="sub">Self-hosted offline WOFF2 assets</text>
+</svg>

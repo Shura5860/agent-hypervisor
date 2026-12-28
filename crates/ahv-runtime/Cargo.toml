@@ -1,0 +1,17 @@
+[package]
+name = "ahv-runtime"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+default = []
+ebpf = ["dep:aya"]
+
+[dependencies]
+ahv-core.workspace = true
+ahv-ebpf-common.workspace = true
+rsb-sandbox.workspace = true
+tracing.workspace = true
+thiserror.workspace = true
+aya = { version = "0.13", optional = true }
