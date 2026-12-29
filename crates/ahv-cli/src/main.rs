@@ -568,6 +568,7 @@ fn cmd_run(
             .and_then(|n| n.a2a.as_ref())
         {
             // Chain A2A -> local KV-Guard proxy when both are active and no explicit A2A upstream is set.
+            let chained_to_kv = a2a.upstream_url.is_none() && kv_local_url.is_some();
             let upstream_url = a2a
                 .upstream_url
                 .clone()
@@ -597,6 +598,19 @@ fn cmd_run(
             proxy_tasks.push(task);
             options.allowed_proxy_ports.push(addr.port());
             options.a2a_proxy_addr = Some(addr.to_string());
+            if chained_to_kv {
+                if let Some(entry) = options
+                    .env_vars
+                    .iter_mut()
+                    .find(|(k, _)| k == "OPENAI_BASE_URL")
+                {
+                    entry.1 = url.clone();
+                } else {
+                    options
+                        .env_vars
+                        .push(("OPENAI_BASE_URL".to_string(), url.clone()));
+                }
+            }
             options
                 .env_vars
                 .push(("AHV_A2A_PROXY".to_string(), url.clone()));
@@ -746,8 +760,12 @@ fn cmd_run(
         report.stats.psi_wakeups
     );
 
+    if let Some(sig) = report.signal {
+        return Ok(ExitCode::from((128 + sig).clamp(1, 255) as u8));
+    }
+
     if let Some(code) = report.exit_code {
-        if code == 0 && report.signal.is_none() {
+        if code == 0 {
             return Ok(ExitCode::SUCCESS);
         }
         return Ok(ExitCode::from(code.clamp(1, 255) as u8));

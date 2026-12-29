@@ -42,6 +42,12 @@ pub struct RuntimePolicy {
     pub strict_cgroups: bool,
     #[serde(default)]
     pub allow_direct_network: bool,
+    #[serde(default = "default_max_file_size_mb")]
+    pub max_file_size_mb: u64,
+}
+
+fn default_max_file_size_mb() -> u64 {
+    32
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

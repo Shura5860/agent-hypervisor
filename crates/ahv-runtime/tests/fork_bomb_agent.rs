@@ -77,6 +77,7 @@ fn pids_max_and_memory_limits_written_to_cgroup_dir() {
         require_ebpf: false,
         strict_cgroups: true,
         allow_direct_network: false,
+        max_file_size_mb: 32,
     };
 
     let controller =

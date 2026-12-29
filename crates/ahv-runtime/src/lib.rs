@@ -9,6 +9,7 @@ pub mod watchdog;
 use std::fs::File;
 use std::io::Read;
 use std::os::fd::AsRawFd;
+use std::sync::atomic::{AtomicI32, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -40,6 +41,48 @@ const DEFAULT_POLL_INTERVAL: Duration = Duration::from_millis(50);
 const DEFAULT_KILL_COOLDOWN: Duration = Duration::from_millis(200);
 const PSI_STALL_THRESHOLD_US: u64 = 50_000;
 const PSI_WINDOW_US: u64 = 1_000_000;
+const SIGINT_NUM: i32 = 2;
+const SIGTERM_NUM: i32 = 15;
+
+static TERMINATION_SIGNAL: AtomicI32 = AtomicI32::new(0);
+
+extern "C" fn handle_termination_signal(sig: i32) {
+    TERMINATION_SIGNAL.store(sig, Ordering::SeqCst);
+}
+
+unsafe extern "C" {
+    fn signal(signum: i32, handler: usize) -> usize;
+}
+
+struct SignalGuard {
+    prev_sigint: usize,
+    prev_sigterm: usize,
+}
+
+impl SignalGuard {
+    fn install() -> Self {
+        TERMINATION_SIGNAL.store(0, Ordering::SeqCst);
+        let handler = handle_termination_signal as *const () as usize;
+        // SAFETY: `handle_termination_signal` is async-signal-safe (only an atomic store).
+        let prev_sigint = unsafe { signal(SIGINT_NUM, handler) };
+        let prev_sigterm = unsafe { signal(SIGTERM_NUM, handler) };
+        Self {
+            prev_sigint,
+            prev_sigterm,
+        }
+    }
+}
+
+impl Drop for SignalGuard {
+    fn drop(&mut self) {
+        // SAFETY: Restores the exact previous dispositions returned by `signal`.
+        unsafe {
+            signal(SIGINT_NUM, self.prev_sigint);
+            signal(SIGTERM_NUM, self.prev_sigterm);
+        }
+        TERMINATION_SIGNAL.store(0, Ordering::SeqCst);
+    }
+}
 
 struct PollOutcome {
     exited: bool,
@@ -67,27 +110,26 @@ fn poll_pidfd_and_psi(
         tv_nsec: ((ms % 1000) * 1_000_000) as _,
     };
 
-    loop {
-        match poll(&mut fds, Some(&ts)) {
-            Ok(_) => {
-                let exited = fds[0]
-                    .revents()
-                    .intersects(PollFlags::IN | PollFlags::HUP | PollFlags::ERR);
-                let psi_triggered = fds
-                    .get(1)
-                    .is_some_and(|p| p.revents().intersects(PollFlags::PRI));
-                return Ok(PollOutcome {
-                    exited,
-                    psi_triggered,
-                });
-            }
-            Err(Errno::INTR) => continue,
-            Err(err) => {
-                return Err(AhvError::Runtime(format!(
-                    "poll on pidfd/psi failed: {err}"
-                )));
-            }
+    match poll(&mut fds, Some(&ts)) {
+        Ok(_) => {
+            let exited = fds[0]
+                .revents()
+                .intersects(PollFlags::IN | PollFlags::HUP | PollFlags::ERR);
+            let psi_triggered = fds
+                .get(1)
+                .is_some_and(|p| p.revents().intersects(PollFlags::PRI));
+            Ok(PollOutcome {
+                exited,
+                psi_triggered,
+            })
         }
+        Err(Errno::INTR) => Ok(PollOutcome {
+            exited: false,
+            psi_triggered: false,
+        }),
+        Err(err) => Err(AhvError::Runtime(format!(
+            "poll on pidfd/psi failed: {err}"
+        ))),
     }
 }
 
@@ -226,7 +268,9 @@ impl RuntimeSupervisor {
         };
         let mut last_kill: Option<Instant> = None;
         let mut killed_session = false;
+        let mut interrupted_signal: Option<i32> = None;
         let mut reaped_status: Option<(Option<i32>, Option<i32>)> = None;
+        let _signal_guard = SignalGuard::install();
         let poll_ms = watchdog_cfg.poll_interval.as_millis() as i32;
         let started_at_unix = now_unix_secs();
 
@@ -256,6 +300,25 @@ impl RuntimeSupervisor {
         }
 
         loop {
+            let pending_sig = TERMINATION_SIGNAL.load(Ordering::SeqCst);
+            if pending_sig != 0 {
+                tracing::warn!(
+                    session_id = %self.session_id,
+                    signal = pending_sig,
+                    "received termination signal; tearing down sandbox tree"
+                );
+                let _ = self.cgroup.kill_all(&self.session_id);
+                let tree = self.tracker.snapshot_tree(root_pid).unwrap_or_default();
+                for proc_node in &tree {
+                    if proc_node.pid != root_pid {
+                        let _ = send_sigkill(proc_node.pid);
+                    }
+                }
+                let _ = spawned.kill_and_wait();
+                interrupted_signal = Some(pending_sig);
+                break;
+            }
+
             let psi_triggered = match poll_pidfd_and_psi(&pidfd, psi_trigger.as_ref(), poll_ms) {
                 Ok(outcome) => {
                     if outcome.exited {
@@ -273,6 +336,25 @@ impl RuntimeSupervisor {
                     break;
                 }
             };
+
+            let pending_sig = TERMINATION_SIGNAL.load(Ordering::SeqCst);
+            if pending_sig != 0 {
+                tracing::warn!(
+                    session_id = %self.session_id,
+                    signal = pending_sig,
+                    "received termination signal; tearing down sandbox tree"
+                );
+                let _ = self.cgroup.kill_all(&self.session_id);
+                let tree = self.tracker.snapshot_tree(root_pid).unwrap_or_default();
+                for proc_node in &tree {
+                    if proc_node.pid != root_pid {
+                        let _ = send_sigkill(proc_node.pid);
+                    }
+                }
+                let _ = spawned.kill_and_wait();
+                interrupted_signal = Some(pending_sig);
+                break;
+            }
 
             if let Some(pid) = Pid::from_raw(root_pid as i32) {
                 if let Ok(Some((_reaped, ws))) = waitpid(Some(pid), WaitOptions::NOHANG) {
@@ -412,7 +494,9 @@ impl RuntimeSupervisor {
             }
         }
 
-        let (exit_code, signal) = if killed_session {
+        let (exit_code, signal) = if let Some(sig) = interrupted_signal {
+            (None, Some(sig))
+        } else if killed_session {
             (None, Some(9))
         } else {
             let parsed = if let Some(already) = reaped_status {

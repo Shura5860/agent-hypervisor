@@ -1,83 +1,108 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 360" width="1200" height="360">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 350" width="1120" height="350" role="img" aria-label="Kernel Egress Jail and A2A Livelock Circuit Breaker">
   <defs>
-    <marker id="arr-ok" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-      <path d="M0,1.5 L8.5,5 L0,8.5 z" fill="#D97736"/>
+    <pattern id="gridEgress" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#1B2333" stroke-width="0.7"/>
+    </pattern>
+    <marker id="arrG" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 2 L 8 5 L 1 8 z" fill="#3FB950"/>
     </marker>
-    <marker id="arr-deny" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-      <path d="M0,1.5 L8.5,5 L0,8.5 z" fill="#D65A5A"/>
+    <marker id="arrR" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 2 L 8 5 L 1 8 z" fill="#E05252"/>
+    </marker>
+    <marker id="arrC" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 2 L 8 5 L 1 8 z" fill="#D97736"/>
     </marker>
     <style>
-      .title { font-family: "DejaVu Sans", sans-serif; font-size: 13px; font-weight: 700; fill: #ECEFF4; }
-      .sub { font-family: "DejaVu Sans Mono", monospace; font-size: 10.5px; fill: #9AA3AE; }
-      .lbl { font-family: "DejaVu Sans", sans-serif; font-size: 10px; font-weight: 700; letter-spacing: 0.6px; fill: #66707C; }
-      .ok { font-family: "DejaVu Sans Mono", monospace; font-size: 10px; font-weight: 700; fill: #E68A49; }
-      .deny { font-family: "DejaVu Sans Mono", monospace; font-size: 10px; font-weight: 700; fill: #F3B5B5; }
-      .line-ok { stroke: #D97736; stroke-width: 2; stroke-dasharray: 7 5; fill: none; animation: dash 1.2s linear infinite; }
-      .line-deny { stroke: #D65A5A; stroke-width: 1.8; stroke-dasharray: 5 5; fill: none; animation: dash 1.8s linear infinite; }
-      .breaker { animation: tripFlash 4s ease-in-out infinite; }
-      @keyframes dash { to { stroke-dashoffset: -24; } }
-      @keyframes tripFlash {
-        0%, 45% { fill: rgba(214,90,90,0.08); stroke: #313944; }
-        55%, 90% { fill: rgba(214,90,90,0.22); stroke: #D65A5A; }
-        100% { fill: rgba(214,90,90,0.08); stroke: #313944; }
-      }
+      .sans { font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+      .kicker { fill: #D97736; font-size: 10px; font-weight: 700; letter-spacing: 1.4px; }
+      .title { fill: #E6EDF3; font-size: 14px; font-weight: 600; }
+      .tiny { fill: #6E7B91; font-size: 10px; }
+      .code { fill: #CBD5E1; font-size: 10.5px; }
     </style>
   </defs>
 
-  <rect width="1200" height="360" rx="13" fill="#0E1013" stroke="#242A32" stroke-width="1"/>
-  <text x="28" y="34" class="title">Kernel Egress Jail &amp; A2A Livelock Circuit Breaker</text>
-  <text x="1172" y="34" text-anchor="end" class="sub">Non-bypassable socket enforcement + semantic loop abort</text>
-  <line x1="28" y1="48" x2="1172" y2="48" stroke="#242A32" stroke-width="1"/>
+  <rect x="0" y="0" width="1120" height="350" rx="12" fill="#0B0E14"/>
+  <rect x="0" y="0" width="1120" height="350" rx="12" fill="url(#gridEgress)" opacity="0.65"/>
+  <rect x="0.75" y="0.75" width="1118.5" height="348.5" rx="11.5" fill="none" stroke="#222B3E" stroke-width="1"/>
 
   <!-- Left Panel: Kernel Egress Jail -->
-  <rect x="28" y="68" width="560" height="264" rx="13" fill="#14171B" stroke="#242A32" stroke-width="1"/>
-  <text x="48" y="92" class="lbl">__NET-JAIL (LANDLOCK ABI V4+ &amp; SECCOMP-BPF)</text>
+  <g transform="translate(28, 24)">
+    <rect width="520" height="302" rx="8" fill="#111622" stroke="#222B3E"/>
+    <text x="18" y="26" class="mono kicker">KERNEL EGRESS JAIL (__net-jail)</text>
+    <text x="18" y="45" class="sans title">Landlock ABI v4+ &amp; Seccomp-BPF</text>
+    <line x1="18" y1="56" x2="502" y2="56" stroke="#1E2638"/>
 
-  <rect x="48" y="150" width="142" height="90" rx="8" fill="#191D23" stroke="#313944" stroke-width="1"/>
-  <text x="119" y="186" text-anchor="middle" class="title">Sandboxed</text>
-  <text x="119" y="206" text-anchor="middle" class="title">Agent</text>
-  <text x="119" y="226" text-anchor="middle" class="sub">ignores env</text>
+    <!-- Gate wall -->
+    <rect x="274" y="74" width="6" height="196" rx="3" fill="#D97736" opacity="0.85"/>
+    <text x="277" y="286" text-anchor="middle" class="mono tiny" fill="#F08A42">KERNEL GATE</text>
 
-  <!-- Allowed path -->
-  <path d="M190 170 L328 134" class="line-ok" marker-end="url(#arr-ok)"/>
-  <rect x="332" y="108" width="236" height="50" rx="8" fill="rgba(217,119,54,0.10)" stroke="#D97736" stroke-width="1"/>
-  <text x="348" y="130" class="ok">ALLOW: CONNECT_TCP</text>
-  <text x="348" y="148" class="sub">127.0.0.1:&lt;proxy_port&gt;</text>
+    <!-- Row 1: Allowed TCP proxy -->
+    <rect x="18" y="78" width="194" height="36" rx="5" fill="#161C2C" stroke="#242F45"/>
+    <text x="30" y="100" class="mono code">TCP 127.0.0.1:proxy</text>
+    <line x1="212" y1="96" x2="366" y2="96" stroke="#3FB950" stroke-width="1.6" marker-end="url(#arrG)"/>
+    <circle r="3" fill="#3FB950">
+      <animateMotion dur="2.2s" repeatCount="indefinite" path="M 212 96 L 366 96"/>
+    </circle>
+    <rect x="372" y="78" width="130" height="36" rx="5" fill="#13221A" stroke="#3FB950" stroke-opacity="0.6"/>
+    <text x="437" y="100" text-anchor="middle" class="mono" fill="#3FB950" font-size="10.5" font-weight="700">ALLOWED</text>
 
-  <!-- Denied TCP path -->
-  <path d="M190 195 L328 195" class="line-deny" marker-end="url(#arr-deny)"/>
-  <rect x="332" y="170" width="236" height="50" rx="8" fill="rgba(214,90,90,0.08)" stroke="#D65A5A" stroke-width="1"/>
-  <text x="348" y="192" class="deny">DENY: EACCES (Landlock)</text>
-  <text x="348" y="210" class="sub">Direct TCP / TCP bind()</text>
+    <!-- Row 2: Blocked external TCP -->
+    <rect x="18" y="128" width="194" height="36" rx="5" fill="#161C2C" stroke="#242F45"/>
+    <text x="30" y="150" class="mono code">TCP external:443</text>
+    <line x1="212" y1="146" x2="266" y2="146" stroke="#E05252" stroke-width="1.6" marker-end="url(#arrR)"/>
+    <rect x="372" y="128" width="130" height="36" rx="5" fill="#2A1618" stroke="#E05252" stroke-opacity="0.65"/>
+    <text x="437" y="150" text-anchor="middle" class="mono" fill="#E05252" font-size="10.5" font-weight="700">EACCES (Landlock)</text>
 
-  <!-- Denied UDP/RAW path -->
-  <path d="M190 220 L328 258" class="line-deny" marker-end="url(#arr-deny)"/>
-  <rect x="332" y="232" width="236" height="50" rx="8" fill="rgba(214,90,90,0.08)" stroke="#D65A5A" stroke-width="1"/>
-  <text x="348" y="254" class="deny">DENY: EACCES (Seccomp)</text>
-  <text x="348" y="272" class="sub">UDP / DNS / QUIC / RAW</text>
+    <!-- Row 3: Blocked UDP/RAW -->
+    <rect x="18" y="178" width="194" height="36" rx="5" fill="#161C2C" stroke="#242F45"/>
+    <text x="30" y="200" class="mono code">UDP :53 / SOCK_RAW</text>
+    <line x1="212" y1="196" x2="266" y2="196" stroke="#E05252" stroke-width="1.6" marker-end="url(#arrR)"/>
+    <rect x="372" y="178" width="130" height="36" rx="5" fill="#2A1618" stroke="#E05252" stroke-opacity="0.65"/>
+    <text x="437" y="200" text-anchor="middle" class="mono" fill="#E05252" font-size="10.5" font-weight="700">EACCES (Seccomp)</text>
 
-  <text x="48" y="310" class="sub">AUDIT_ARCH verified (blocks 32-bit compat syscall bypass)</text>
+    <!-- Row 4: Blocked io_uring -->
+    <rect x="18" y="228" width="194" height="36" rx="5" fill="#161C2C" stroke="#242F45"/>
+    <text x="30" y="250" class="mono code">io_uring_setup (425)</text>
+    <line x1="212" y1="246" x2="266" y2="246" stroke="#E05252" stroke-width="1.6" marker-end="url(#arrR)"/>
+    <rect x="372" y="228" width="130" height="36" rx="5" fill="#2A1618" stroke="#E05252" stroke-opacity="0.65"/>
+    <text x="437" y="250" text-anchor="middle" class="mono" fill="#E05252" font-size="10.5" font-weight="700">EPERM (Seccomp)</text>
+  </g>
 
-  <!-- Right Panel: A2A Livelock Breaker -->
-  <rect x="612" y="68" width="560" height="264" rx="13" fill="#14171B" stroke="#242A32" stroke-width="1"/>
-  <text x="632" y="92" class="lbl">A2A SEMANTIC LIVELOCK CIRCUIT BREAKER</text>
+  <!-- Right Panel: A2A Livelock Circuit Breaker -->
+  <g transform="translate(572, 24)">
+    <rect width="520" height="302" rx="8" fill="#111622" stroke="#222B3E"/>
+    <text x="18" y="26" class="mono kicker">A2A SEMANTIC CIRCUIT BREAKER</text>
+    <text x="18" y="45" class="sans title">Livelock Detection &amp; SSE Budget Latch</text>
+    <line x1="18" y1="56" x2="502" y2="56" stroke="#1E2638"/>
 
-  <rect x="632" y="108" width="520" height="36" rx="8" fill="#191D23" stroke="#242A32" stroke-width="1"/>
-  <text x="648" y="131" class="sub">Turn 1  Agent A -&gt; B  "approve patch rev 14"</text>
-  <text x="1136" y="131" text-anchor="end" class="ok">200 OK</text>
+    <!-- Turn 1 -->
+    <rect x="18" y="78" width="292" height="50" rx="6" fill="#161C2C" stroke="#242F45"/>
+    <text x="30" y="99" class="mono" fill="#E6EDF3" font-size="11" font-weight="600">Turn 1  •  progressing tool call</text>
+    <text x="30" y="116" class="mono tiny">sim = 0.14  |  SSE usage/delta tracked</text>
+    <line x1="310" y1="103" x2="358" y2="103" stroke="#3FB950" stroke-width="1.6" marker-end="url(#arrG)"/>
+    <rect x="364" y="84" width="138" height="38" rx="5" fill="#13221A" stroke="#3FB950" stroke-opacity="0.55"/>
+    <text x="433" y="107" text-anchor="middle" class="mono" fill="#3FB950" font-size="10.5" font-weight="700">200 OK</text>
 
-  <rect x="632" y="152" width="520" height="36" rx="8" fill="#191D23" stroke="#242A32" stroke-width="1"/>
-  <text x="648" y="175" class="sub">Turn 2  Agent B -&gt; A  "reject rev 14, retry"</text>
-  <text x="1136" y="175" text-anchor="end" class="ok">200 OK</text>
+    <!-- Turn 2 -->
+    <rect x="18" y="142" width="292" height="50" rx="6" fill="#161C2C" stroke="#D97736" stroke-opacity="0.6"/>
+    <text x="30" y="163" class="mono" fill="#E6EDF3" font-size="11" font-weight="600">Turn 2  •  retry loop forming</text>
+    <text x="30" y="180" class="mono tiny">sim = 0.96 (&gt;= 0.92)  |  window filled</text>
+    <line x1="310" y1="167" x2="358" y2="167" stroke="#D97736" stroke-width="1.6" marker-end="url(#arrC)"/>
+    <rect x="364" y="148" width="138" height="38" rx="5" fill="#2A1F14" stroke="#D97736" stroke-opacity="0.65"/>
+    <text x="433" y="171" text-anchor="middle" class="mono" fill="#F08A42" font-size="10.5" font-weight="700">200 (WARNING)</text>
 
-  <rect x="632" y="196" width="520" height="36" rx="8" fill="#191D23" stroke="#242A32" stroke-width="1"/>
-  <text x="648" y="219" class="sub">Turn 3  Agent A -&gt; B  "approve patch rev 14"</text>
-  <text x="1136" y="219" text-anchor="end" class="ok">200 OK</text>
+    <!-- Turn 3 (Tripped) -->
+    <rect x="18" y="206" width="292" height="58" rx="6" fill="#2A1618" stroke="#E05252">
+      <animate attributeName="stroke-opacity" values="0.55;1;0.55" dur="2.2s" repeatCount="indefinite"/>
+    </rect>
+    <text x="30" y="229" class="mono" fill="#F8FAFC" font-size="11" font-weight="700">Turn 3  •  CONGESTION_ABORT</text>
+    <text x="30" y="246" class="mono tiny" fill="#FCA5A5">x-ahv-circuit-breaker: open (latched)</text>
+    <line x1="310" y1="235" x2="358" y2="235" stroke="#E05252" stroke-width="1.6" marker-end="url(#arrR)"/>
+    <rect x="364" y="212" width="138" height="46" rx="5" fill="#2A1618" stroke="#E05252"/>
+    <text x="433" y="232" text-anchor="middle" class="mono" fill="#E05252" font-size="11" font-weight="700">429 BLOCKED</text>
+    <text x="433" y="247" text-anchor="middle" class="mono tiny" fill="#FCA5A5">0 upstream hits</text>
 
-  <rect x="632" y="240" width="520" height="44" rx="8" fill="#26171A" stroke="#D65A5A" stroke-width="1" class="breaker"/>
-  <text x="648" y="260" class="deny">Turn 4  sim=1.000 &gt;= 0.90  |  info_gain=0.000</text>
-  <text x="648" y="276" class="sub">Breaker latched OPEN -&gt; upstream untouched</text>
-  <text x="1136" y="266" text-anchor="end" class="deny">429 ABORT</text>
-
-  <text x="632" y="310" class="sub">Recorded as livelock_tripped in audit.jsonl &amp; OTLP export</text>
+    <text x="18" y="286" class="mono tiny">Also tripped when session tokens exceed max_tokens_per_session (usage or delta/4)</text>
+  </g>
 </svg>

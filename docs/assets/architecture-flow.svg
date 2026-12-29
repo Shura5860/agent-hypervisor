@@ -1,126 +1,204 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 420" width="1200" height="420">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 440" width="1120" height="440" role="img" aria-label="ahv Runtime and Data-Plane Architecture">
   <defs>
-    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-      <path d="M0,1.5 L8.5,5 L0,8.5 z" fill="#D97736"/>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#1B2333" stroke-width="0.7"/>
+    </pattern>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0B0E14"/>
+      <stop offset="100%" stop-color="#0D111A"/>
+    </linearGradient>
+    <linearGradient id="accentGlow" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#D97736" stop-opacity="0.18"/>
+      <stop offset="50%" stop-color="#F08A42" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#D97736" stop-opacity="0.08"/>
+    </linearGradient>
+    <filter id="softGlow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="3" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <marker id="arrowCopper" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 2 L 8 5 L 1 8 z" fill="#D97736"/>
     </marker>
-    <marker id="arrow-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-      <path d="M0,1.5 L8.5,5 L0,8.5 z" fill="#66707C"/>
+    <marker id="arrowMuted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+      <path d="M 1 2 L 8 5 L 1 8 z" fill="#52607A"/>
     </marker>
     <style>
-      .title { font-family: "DejaVu Sans", sans-serif; font-size: 13px; font-weight: 700; fill: #ECEFF4; }
-      .sub { font-family: "DejaVu Sans Mono", monospace; font-size: 10.5px; fill: #9AA3AE; }
-      .lbl { font-family: "DejaVu Sans", sans-serif; font-size: 10px; font-weight: 700; letter-spacing: 0.7px; fill: #66707C; }
-      .lbl-accent { font-family: "DejaVu Sans", sans-serif; font-size: 10px; font-weight: 700; letter-spacing: 0.7px; fill: #E68A49; }
-      .tag { font-family: "DejaVu Sans Mono", monospace; font-size: 9.5px; font-weight: 700; fill: #E68A49; }
-      .flow-line { stroke: #D97736; stroke-width: 2; stroke-dasharray: 8 6; fill: none; animation: dash 1.2s linear infinite; }
-      .flow-muted { stroke: #66707C; stroke-width: 1.6; stroke-dasharray: 6 5; fill: none; animation: dash 2s linear infinite; }
-      .pulse-box { animation: borderPulse 3.2s ease-in-out infinite; }
-      @keyframes dash {
-        to { stroke-dashoffset: -28; }
-      }
-      @keyframes borderPulse {
-        0%, 100% { stroke: #313944; }
-        50% { stroke: #D97736; }
-      }
+      .sans { font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+      .kicker { fill: #D97736; font-size: 10px; font-weight: 700; letter-spacing: 1.4px; }
+      .title { fill: #E6EDF3; font-size: 15px; font-weight: 600; }
+      .cardTitle { fill: #E6EDF3; font-size: 13px; font-weight: 600; }
+      .sub { fill: #8B949E; font-size: 11px; }
+      .tiny { fill: #6E7B91; font-size: 10px; }
+      .chip { fill: #CBD5E1; font-size: 10px; }
     </style>
   </defs>
 
-  <rect width="1200" height="420" rx="13" fill="#0E1013" stroke="#242A32" stroke-width="1"/>
+  <!-- Canvas -->
+  <rect x="0" y="0" width="1120" height="440" rx="12" fill="url(#bgGrad)"/>
+  <rect x="0" y="0" width="1120" height="440" rx="12" fill="url(#grid)" opacity="0.65"/>
+  <rect x="0.75" y="0.75" width="1118.5" height="438.5" rx="11.5" fill="none" stroke="#222B3E" stroke-width="1"/>
 
   <!-- Header -->
-  <text x="28" y="34" class="title">ahv Runtime &amp; Data-Plane Architecture</text>
-  <text x="1172" y="34" text-anchor="end" class="sub">Single-binary Linux isolation | Zero C dependencies</text>
-  <line x1="28" y1="48" x2="1172" y2="48" stroke="#242A32" stroke-width="1"/>
+  <rect x="28" y="20" width="44" height="22" rx="4" fill="#1C2436" stroke="#D97736" stroke-opacity="0.65"/>
+  <text x="50" y="35" text-anchor="middle" class="mono" fill="#F08A42" font-size="11" font-weight="700">ahv</text>
+  <text x="84" y="35" class="sans title">Runtime &amp; Data-Plane Architecture</text>
+  <text x="1092" y="35" text-anchor="end" class="mono tiny">v0.2.1  |  Single Linux Binary  |  Rust + eBPF / Landlock / Seccomp</text>
+  <line x1="28" y1="54" x2="1092" y2="54" stroke="#1E2638" stroke-width="1"/>
 
-  <!-- Top Lane: Data Plane -->
-  <text x="28" y="74" class="lbl-accent">DATA PLANE (AGENT -> PROXY -> UPSTREAM)</text>
+  <!-- Stage connectors (orthogonal) -->
+  <line x1="264" y1="168" x2="300" y2="168" stroke="#D97736" stroke-width="1.6" stroke-opacity="0.65" marker-end="url(#arrowCopper)"/>
+  <line x1="518" y1="168" x2="554" y2="168" stroke="#D97736" stroke-width="1.6" stroke-opacity="0.65" marker-end="url(#arrowCopper)"/>
+  <line x1="874" y1="168" x2="910" y2="168" stroke="#D97736" stroke-width="1.6" stroke-opacity="0.65" marker-end="url(#arrowCopper)"/>
 
-  <!-- Node 1: Sandboxed Agent -->
-  <rect x="28" y="90" width="256" height="118" rx="13" fill="#14171B" stroke="#313944" stroke-width="1.2" class="pulse-box"/>
-  <rect x="44" y="106" width="112" height="20" rx="5" fill="#191D23" stroke="#313944" stroke-width="1"/>
-  <text x="100" y="120" text-anchor="middle" class="tag">ROOTLESS SANDBOX</text>
-  <text x="44" y="146" class="title">AI Agent Process</text>
-  <text x="44" y="166" class="sub">rsb-sandbox namespaces</text>
-  <text x="44" y="182" class="sub">Landlock TCP + Seccomp UDP</text>
-  <text x="44" y="198" class="sub">cgroup v2 memory / pids</text>
+  <!-- Animated data-plane packets -->
+  <circle r="3.5" fill="#F08A42" filter="url(#softGlow)">
+    <animateMotion dur="3.6s" repeatCount="indefinite" path="M 250 168 L 916 168"/>
+    <animate attributeName="opacity" values="0;1;1;1;0" keyTimes="0;0.08;0.5;0.92;1" dur="3.6s" repeatCount="indefinite"/>
+  </circle>
+  <circle r="3" fill="#D97736" opacity="0.85">
+    <animateMotion dur="3.6s" begin="1.8s" repeatCount="indefinite" path="M 250 168 L 916 168"/>
+    <animate attributeName="opacity" values="0;0.9;0.9;0.9;0" keyTimes="0;0.08;0.5;0.92;1" dur="3.6s" begin="1.8s" repeatCount="indefinite"/>
+  </circle>
 
-  <!-- Arrow 1 -> 2 -->
-  <path d="M284 149 L340 149" class="flow-line" marker-end="url(#arrow)"/>
-  <text x="312" y="138" text-anchor="middle" class="sub">HTTP</text>
+  <!-- Stage 1: Isolated Agent Sandbox -->
+  <g transform="translate(28, 76)">
+    <rect width="236" height="186" rx="8" fill="#111622" stroke="#222B3E" stroke-width="1"/>
+    <rect width="236" height="3" rx="1.5" fill="#D97736" opacity="0.85"/>
+    <text x="16" y="24" class="mono kicker">STAGE 01</text>
+    <text x="16" y="44" class="sans cardTitle">Isolated Agent Sandbox</text>
+    <line x1="16" y1="54" x2="220" y2="54" stroke="#1E2638"/>
 
-  <!-- Node 2: A2A Proxy -->
-  <rect x="344" y="90" width="248" height="118" rx="13" fill="#14171B" stroke="#D97736" stroke-width="1.2"/>
-  <rect x="360" y="106" width="90" height="20" rx="5" fill="rgba(217,119,54,0.14)" stroke="#D97736" stroke-width="1"/>
-  <text x="405" y="120" text-anchor="middle" class="tag">ahv-net</text>
-  <text x="360" y="146" class="title">A2A Livelock Proxy</text>
-  <text x="360" y="166" class="sub">Similarity window &amp; breaker</text>
-  <text x="360" y="182" class="sub">usage.total_tokens budget</text>
-  <text x="360" y="198" class="sub">4 MiB cap | p50 +0.38 ms</text>
+    <rect x="16" y="66" width="204" height="24" rx="4" fill="#161C2C" stroke="#242F45"/>
+    <text x="26" y="82" class="mono chip">rsb-sandbox namespaces</text>
 
-  <!-- Arrow 2 -> 3 -->
-  <path d="M592 149 L648 149" class="flow-line" marker-end="url(#arrow)"/>
-  <text x="620" y="138" text-anchor="middle" class="sub">SSE</text>
+    <rect x="16" y="96" width="204" height="24" rx="4" fill="#161C2C" stroke="#242F45"/>
+    <text x="26" y="112" class="mono chip">cgroup v2 + PSI watchdog</text>
 
-  <!-- Node 3: KV-Guard Proxy -->
-  <rect x="652" y="90" width="248" height="118" rx="13" fill="#14171B" stroke="#D97736" stroke-width="1.2"/>
-  <rect x="668" y="106" width="110" height="20" rx="5" fill="rgba(217,119,54,0.14)" stroke="#D97736" stroke-width="1"/>
-  <text x="723" y="120" text-anchor="middle" class="tag">ahv-inference</text>
-  <text x="668" y="146" class="title">KV-Guard Proxy</text>
-  <text x="668" y="166" class="sub">Tenant prefix isolation</text>
-  <text x="668" y="182" class="sub">SSE first-chunk TTFT bucket</text>
-  <text x="668" y="198" class="sub">Probing RPM rate limit</text>
+    <rect x="16" y="126" width="204" height="24" rx="4" fill="#161C2C" stroke="#242F45"/>
+    <text x="26" y="142" class="mono chip">RLIMIT_FSIZE (32 MiB/file)</text>
 
-  <!-- Arrow 3 -> 4 -->
-  <path d="M900 149 L956 149" class="flow-line" marker-end="url(#arrow)"/>
-  <text x="928" y="138" text-anchor="middle" class="sub">TLS/HTTP</text>
+    <text x="16" y="170" class="mono tiny">eBPF RingBuf / procfs + SIGINT teardown</text>
+  </g>
 
-  <!-- Node 4: Upstream LLM -->
-  <rect x="960" y="90" width="212" height="118" rx="13" fill="#191D23" stroke="#313944" stroke-width="1.2"/>
-  <rect x="976" y="106" width="84" height="20" rx="5" fill="#14171B" stroke="#313944" stroke-width="1"/>
-  <text x="1018" y="120" text-anchor="middle" class="sub">UPSTREAM</text>
-  <text x="976" y="146" class="title">Inference API</text>
-  <text x="976" y="166" class="sub">vLLM / SGLang / Ollama</text>
-  <text x="976" y="182" class="sub">OpenAI-compatible</text>
-  <text x="976" y="198" class="sub">MCP / A2A tools</text>
+  <!-- Stage 2: Kernel Egress Gate -->
+  <g transform="translate(300, 76)">
+    <rect width="218" height="186" rx="8" fill="#111622" stroke="#222B3E" stroke-width="1"/>
+    <rect width="218" height="3" rx="1.5" fill="#D97736" opacity="0.85"/>
+    <text x="16" y="24" class="mono kicker">STAGE 02</text>
+    <text x="16" y="44" class="sans cardTitle">Kernel Egress Gate</text>
+    <line x1="16" y1="54" x2="202" y2="54" stroke="#1E2638"/>
 
-  <!-- Vertical telemetry connectors -->
-  <path d="M156 208 L156 266" class="flow-muted" marker-end="url(#arrow-muted)"/>
-  <path d="M468 208 L468 238 L600 238 L600 266" class="flow-muted" marker-end="url(#arrow-muted)"/>
-  <path d="M776 208 L776 238 L600 238 L600 266" class="flow-muted"/>
+    <rect x="16" y="66" width="186" height="28" rx="4" fill="#161C2C" stroke="#242F45"/>
+    <text x="26" y="79" class="mono chip" fill="#3FB950">Landlock ABI v4+</text>
+    <text x="26" y="90" class="mono tiny">TCP proxy ports only</text>
 
-  <!-- Bottom Lane: Control & Observability Plane -->
-  <text x="28" y="254" class="lbl">SUPERVISION, AUDIT &amp; CONTROL PLANE</text>
+    <rect x="16" y="100" width="186" height="28" rx="4" fill="#161C2C" stroke="#242F45"/>
+    <text x="26" y="113" class="mono chip" fill="#E05252">Seccomp UDP / RAW</text>
+    <text x="26" y="124" class="mono tiny">AF_INET(6) non-STREAM -&gt; EACCES</text>
 
-  <!-- Node 5: eBPF + Watchdog -->
-  <rect x="28" y="268" width="356" height="122" rx="13" fill="#14171B" stroke="#313944" stroke-width="1.2"/>
-  <rect x="44" y="284" width="128" height="20" rx="5" fill="#191D23" stroke="#313944" stroke-width="1"/>
-  <text x="108" y="298" text-anchor="middle" class="tag">ahv-ebpf / runtime</text>
-  <text x="44" y="324" class="title">eBPF Tracker &amp; PSI Watchdog</text>
-  <text x="44" y="344" class="sub">sched_process_{fork,exec,exit} RingBuf</text>
-  <text x="44" y="360" class="sub">pidfd + memory.pressure polling</text>
-  <text x="44" y="376" class="sub">heaviest_child_first SIGKILL mitigation</text>
+    <rect x="16" y="134" width="186" height="24" rx="4" fill="#161C2C" stroke="#242F45"/>
+    <text x="26" y="150" class="mono chip" fill="#E05252">io_uring_setup -&gt; EPERM</text>
 
-  <!-- Arrow 5 -> 6 -->
-  <path d="M384 329 L430 329" class="flow-muted" marker-end="url(#arrow-muted)"/>
+    <text x="16" y="174" class="mono tiny">__net-jail survives execve()</text>
+  </g>
 
-  <!-- Node 6: Audit & Preflight Store -->
-  <rect x="434" y="268" width="340" height="122" rx="13" fill="#14171B" stroke="#313944" stroke-width="1.2"/>
-  <rect x="450" y="284" width="120" height="20" rx="5" fill="#191D23" stroke="#313944" stroke-width="1"/>
-  <text x="510" y="298" text-anchor="middle" class="tag">ahv-core / preflight</text>
-  <text x="450" y="324" class="title">Audit Trail &amp; Preflight Store</text>
-  <text x="450" y="344" class="sub">Locked audit.jsonl (10 MiB rotation)</text>
-  <text x="450" y="360" class="sub">Persisted drift reports (max 50)</text>
-  <text x="450" y="376" class="sub">OpenTelemetry OTLP/JSON export</text>
+  <!-- Stage 3: Governance Proxies -->
+  <g transform="translate(554, 76)">
+    <rect width="320" height="186" rx="8" fill="#111622" stroke="#D97736" stroke-opacity="0.45" stroke-width="1"/>
+    <rect width="320" height="3" rx="1.5" fill="#F08A42"/>
+    <text x="16" y="24" class="mono kicker">STAGE 03</text>
+    <text x="16" y="44" class="sans cardTitle">Chained Governance Proxies</text>
+    <line x1="16" y1="54" x2="304" y2="54" stroke="#1E2638"/>
 
-  <!-- Arrow 6 -> 7 -->
-  <path d="M774 329 L820 329" class="flow-line" marker-end="url(#arrow)"/>
+    <!-- Sub-card A2A -->
+    <rect x="16" y="66" width="136" height="90" rx="6" fill="#161C2C" stroke="#28344C"/>
+    <text x="26" y="85" class="sans" fill="#F08A42" font-size="11.5" font-weight="600">A2A / MCP Proxy</text>
+    <text x="26" y="103" class="mono tiny">• Semantic livelock</text>
+    <text x="26" y="118" class="mono tiny">• SSE usage + delta</text>
+    <text x="26" y="133" class="mono tiny">• Latched 429 breaker</text>
+    <text x="26" y="148" class="mono tiny">• 5s header/body cap</text>
 
-  <!-- Node 7: Control Plane API & Web Console -->
-  <rect x="824" y="268" width="348" height="122" rx="13" fill="#14171B" stroke="#D97736" stroke-width="1.2"/>
-  <rect x="840" y="284" width="110" height="20" rx="5" fill="rgba(217,119,54,0.14)" stroke="#D97736" stroke-width="1"/>
-  <text x="895" y="298" text-anchor="middle" class="tag">ahv-api + UI</text>
-  <text x="840" y="324" class="title">Control Plane &amp; Web Console</text>
-  <text x="840" y="344" class="sub">Bearer auth (constant-time) + SSE</text>
-  <text x="840" y="360" class="sub">Live process tree + Kill Tree</text>
-  <text x="840" y="376" class="sub">Self-hosted offline WOFF2 assets</text>
+    <!-- Chain arrow -->
+    <line x1="152" y1="112" x2="168" y2="112" stroke="#D97736" stroke-width="1.4" marker-end="url(#arrowCopper)"/>
+
+    <!-- Sub-card KV-Guard -->
+    <rect x="168" y="66" width="136" height="90" rx="6" fill="#161C2C" stroke="#28344C"/>
+    <text x="178" y="85" class="sans" fill="#F08A42" font-size="11.5" font-weight="600">KV-Guard Proxy</text>
+    <text x="178" y="103" class="mono tiny">• Tenant prefix</text>
+    <text x="178" y="118" class="mono tiny">• Jittered TTFT</text>
+    <text x="178" y="133" class="mono tiny">• Probing RPM limit</text>
+    <text x="178" y="148" class="mono tiny">• 128 conn ceiling</text>
+
+    <text x="16" y="174" class="mono tiny">Streaming HTTP/1.1 + SSE  |  no opaque CONNECT</text>
+  </g>
+
+  <!-- Stage 4: Upstream LLM / MCP -->
+  <g transform="translate(910, 76)">
+    <rect width="182" height="186" rx="8" fill="#111622" stroke="#222B3E" stroke-width="1"/>
+    <rect width="182" height="3" rx="1.5" fill="#3FB950" opacity="0.8"/>
+    <text x="16" y="24" class="mono kicker" fill="#3FB950">STAGE 04</text>
+    <text x="16" y="44" class="sans cardTitle">Upstream Endpoints</text>
+    <line x1="16" y1="54" x2="166" y2="54" stroke="#1E2638"/>
+
+    <rect x="16" y="70" width="150" height="36" rx="4" fill="#161C2C" stroke="#242F45"/>
+    <text x="26" y="87" class="mono chip">LLM APIs</text>
+    <text x="26" y="99" class="mono tiny">HTTPS via rustls</text>
+
+    <rect x="16" y="114" width="150" height="36" rx="4" fill="#161C2C" stroke="#242F45"/>
+    <text x="26" y="131" class="mono chip">MCP Tool Servers</text>
+    <text x="26" y="143" class="mono tiny">HTTP/1.1 + SSE</text>
+
+    <text x="16" y="174" class="mono tiny">Zero runtime OpenSSL</text>
+  </g>
+
+  <!-- Telemetry downward dashed links -->
+  <line x1="146" y1="262" x2="146" y2="306" stroke="#52607A" stroke-width="1.2" stroke-dasharray="4 4" marker-end="url(#arrowMuted)"/>
+  <line x1="409" y1="262" x2="409" y2="306" stroke="#52607A" stroke-width="1.2" stroke-dasharray="4 4" marker-end="url(#arrowMuted)"/>
+  <line x1="714" y1="262" x2="714" y2="306" stroke="#52607A" stroke-width="1.2" stroke-dasharray="4 4" marker-end="url(#arrowMuted)"/>
+
+  <!-- Animated telemetry pulses -->
+  <circle r="2.5" fill="#8B949E">
+    <animateMotion dur="2.8s" repeatCount="indefinite" path="M 146 264 L 146 306"/>
+    <animate attributeName="opacity" values="0;0.9;0" dur="2.8s" repeatCount="indefinite"/>
+  </circle>
+  <circle r="2.5" fill="#8B949E">
+    <animateMotion dur="2.8s" begin="0.9s" repeatCount="indefinite" path="M 714 264 L 714 306"/>
+    <animate attributeName="opacity" values="0;0.9;0" dur="2.8s" begin="0.9s" repeatCount="indefinite"/>
+  </circle>
+
+  <!-- Bottom Control Plane & Forensics Bar -->
+  <g transform="translate(28, 310)">
+    <rect width="1064" height="106" rx="8" fill="#111622" stroke="#222B3E" stroke-width="1"/>
+    <rect x="0" y="0" width="1064" height="2" fill="url(#accentGlow)"/>
+
+    <text x="20" y="24" class="mono kicker">CONTROL PLANE &amp; FORENSICS (ahv serve)</text>
+
+    <g transform="translate(20, 38)">
+      <rect width="244" height="52" rx="6" fill="#161C2C" stroke="#242F45"/>
+      <text x="14" y="21" class="sans cardTitle" font-size="12">Embedded Web Console</text>
+      <text x="14" y="38" class="mono tiny">5 views • offline woff2 • 32 max SSE</text>
+    </g>
+
+    <g transform="translate(280, 38)">
+      <rect width="256" height="52" rx="6" fill="#161C2C" stroke="#242F45"/>
+      <text x="14" y="21" class="sans cardTitle" font-size="12">Isolated Forensic Audit</text>
+      <text x="14" y="38" class="mono tiny">audit-critical.jsonl (5x) + audit (3x)</text>
+    </g>
+
+    <g transform="translate(552, 38)">
+      <rect width="244" height="52" rx="6" fill="#161C2C" stroke="#242F45"/>
+      <text x="14" y="21" class="sans cardTitle" font-size="12">OpenTelemetry Export</text>
+      <text x="14" y="38" class="mono tiny">GET /api/v1/audit/otlp (JSON)</text>
+    </g>
+
+    <g transform="translate(812, 38)">
+      <rect width="232" height="52" rx="6" fill="#161C2C" stroke="#242F45"/>
+      <text x="14" y="21" class="sans cardTitle" font-size="12">Preflight Drift CI Gate</text>
+      <text x="14" y="38" class="mono tiny">golden traces + aifuzzer mutators</text>
+    </g>
+  </g>
 </svg>

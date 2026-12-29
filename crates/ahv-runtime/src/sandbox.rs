@@ -120,6 +120,10 @@ impl SandboxAdapter {
             .rlimit_nofile(policy.max_open_fds)
             .strict_cgroup(policy.strict_cgroups);
 
+        if policy.max_file_size_mb > 0 {
+            builder = builder.rlimit_fsize_mb(policy.max_file_size_mb);
+        }
+
         for (k, v) in &options.env_vars {
             builder = builder.env(k, v);
         }
@@ -204,6 +208,7 @@ mod tests {
             require_ebpf: false,
             strict_cgroups: false,
             allow_direct_network: false,
+            max_file_size_mb: 32,
         };
         let args = vec!["--version".to_string()];
         let builder = SandboxAdapter::build_for_policy("/bin/echo", &args, &policy)
@@ -229,6 +234,7 @@ mod tests {
             require_ebpf: false,
             strict_cgroups: false,
             allow_direct_network: false,
+            max_file_size_mb: 32,
         };
         let opts = RunOptions {
             env_vars: vec![("AHV_SESSION_ID".to_string(), "s-123".to_string())],
@@ -255,6 +261,7 @@ mod tests {
             require_ebpf: false,
             strict_cgroups: false,
             allow_direct_network: false,
+            max_file_size_mb: 32,
         };
         let opts = RunOptions {
             allow_network: true,

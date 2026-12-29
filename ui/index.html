@@ -11,7 +11,7 @@
     <header class="topbar">
       <div class="brand-group">
         <div class="brand-badge">ahv</div>
-        <span class="brand-version" id="top-version">v0.1.0</span>
+        <span class="brand-version" id="top-version">v0.2.1</span>
       </div>
 
       <nav class="top-nav" aria-label="Primary navigation">
@@ -377,7 +377,9 @@
               <div class="detail-row"><span class="detail-key">Runtime Version</span><span class="detail-val mono" id="sec-version">—</span></div>
               <div class="detail-row"><span class="detail-key">Cgroup Backend</span><span class="detail-val mono" id="sec-cgroup">—</span></div>
               <div class="detail-row"><span class="detail-key">Landlock Net ABI</span><span class="detail-val mono" id="sec-landlock">—</span></div>
-              <div class="detail-row"><span class="detail-key">UDP / RAW Seccomp Jail</span><span class="detail-val mono" id="sec-udp-seccomp">—</span></div>
+              <div class="detail-row"><span class="detail-key">Seccomp Net &amp; io_uring Jail</span><span class="detail-val mono" id="sec-udp-seccomp">—</span></div>
+              <div class="detail-row"><span class="detail-key">Protected Audit Stream</span><span class="detail-val mono" id="sec-audit-stream">—</span></div>
+              <div class="detail-row"><span class="detail-key">Control Plane Limits</span><span class="detail-val mono" id="sec-cp-limits">—</span></div>
             </div>
           </section>
 
@@ -401,11 +403,11 @@
             <div class="subpanel-grid">
               <div class="subpanel">
                 <div class="subpanel-head"><span class="subpanel-title">Process &amp; Memory Isolation</span></div>
-                <p class="info-text">Each session executes inside rootless Linux namespaces managed by <code>rsb-sandbox</code> with single-owner cgroup v2 limits (<code>memory.max</code>, <code>pids.max</code>) and a PSI-driven OOM watchdog that prioritizes the heaviest child process before escalating.</p>
+                <p class="info-text">Each session executes inside rootless Linux namespaces managed by <code>rsb-sandbox</code> with single-owner cgroup v2 limits (<code>memory.max</code>, <code>pids.max</code>), per-file <code>RLIMIT_FSIZE</code> (32 MiB default), and a PSI-driven OOM watchdog that prioritizes the heaviest child process before escalating.</p>
               </div>
               <div class="subpanel">
                 <div class="subpanel-head"><span class="subpanel-title">Network Egress Enforcement</span></div>
-                <p class="info-text">When A2A or KV-Guard proxies are active, the <code>__net-jail</code> trampoline installs Landlock ABI v4+ TCP port rules allowing outbound <code>CONNECT_TCP</code> strictly to local proxy ports (all TCP bind denied), plus a seccomp-BPF filter blocking <code>AF_INET</code>/<code>AF_INET6</code> non-<code>SOCK_STREAM</code> sockets (UDP/DNS/QUIC/RAW) with <code>EACCES</code>.</p>
+                <p class="info-text">When A2A or KV-Guard proxies are active, the <code>__net-jail</code> trampoline installs Landlock ABI v4+ TCP port rules allowing outbound <code>CONNECT_TCP</code> strictly to local proxy ports (all TCP bind denied), plus a seccomp-BPF filter blocking <code>AF_INET</code>/<code>AF_INET6</code> non-<code>SOCK_STREAM</code> sockets (UDP/DNS/QUIC/RAW) with <code>EACCES</code> and <code>io_uring_setup</code> with <code>EPERM</code>.</p>
               </div>
               <div class="subpanel">
                 <div class="subpanel-head"><span class="subpanel-title">Telemetry Collection</span></div>

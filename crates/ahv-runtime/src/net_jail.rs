@@ -19,7 +19,9 @@ const BPF_K: u16 = 0x00;
 
 const SECCOMP_RET_ALLOW: u32 = 0x7fff_0000;
 const SECCOMP_RET_ERRNO: u32 = 0x0005_0000;
+const EPERM: u32 = 1;
 const EACCES: u32 = 13;
+const SYS_IO_URING_SETUP: u32 = 425;
 
 const AF_INET: u32 = 2;
 const AF_INET6: u32 = 10;
@@ -64,7 +66,7 @@ pub fn apply_udp_raw_seccomp_block() -> Result<(), AhvError> {
     //   4:  arch (u32)
     //   16: args[0] low u32 (socket domain)
     //   24: args[1] low u32 (socket type)
-    let filter: [SockFilter; 13] = [
+    let filter: [SockFilter; 15] = [
         // 0: load syscall arch
         SockFilter {
             code: BPF_LD | BPF_W | BPF_ABS,
@@ -93,63 +95,77 @@ pub fn apply_udp_raw_seccomp_block() -> Result<(), AhvError> {
             jf: 0,
             k: 0,
         },
-        // 4: if nr != SYS_SOCKET -> jump to 12 (ALLOW)
+        // 4: if nr == SYS_IO_URING_SETUP -> jump to 13 (deny EPERM)
+        SockFilter {
+            code: BPF_JMP | BPF_JEQ | BPF_K,
+            jt: 8,
+            jf: 0,
+            k: SYS_IO_URING_SETUP,
+        },
+        // 5: if nr != SYS_SOCKET -> jump to 14 (ALLOW)
         SockFilter {
             code: BPF_JMP | BPF_JEQ | BPF_K,
             jt: 0,
-            jf: 7,
+            jf: 8,
             k: SYS_SOCKET,
         },
-        // 5: load domain (args[0])
+        // 6: load domain (args[0])
         SockFilter {
             code: BPF_LD | BPF_W | BPF_ABS,
             jt: 0,
             jf: 0,
             k: 16,
         },
-        // 6: if domain == AF_INET -> jump to 8 (check type)
+        // 7: if domain == AF_INET -> jump to 9 (check type)
         SockFilter {
             code: BPF_JMP | BPF_JEQ | BPF_K,
             jt: 1,
             jf: 0,
             k: AF_INET,
         },
-        // 7: if domain != AF_INET6 -> jump to 12 (ALLOW)
+        // 8: if domain != AF_INET6 -> jump to 14 (ALLOW)
         SockFilter {
             code: BPF_JMP | BPF_JEQ | BPF_K,
             jt: 0,
-            jf: 4,
+            jf: 5,
             k: AF_INET6,
         },
-        // 8: load type (args[1])
+        // 9: load type (args[1])
         SockFilter {
             code: BPF_LD | BPF_W | BPF_ABS,
             jt: 0,
             jf: 0,
             k: 24,
         },
-        // 9: mask off SOCK_NONBLOCK | SOCK_CLOEXEC
+        // 10: mask off SOCK_NONBLOCK | SOCK_CLOEXEC
         SockFilter {
             code: BPF_ALU | BPF_AND | BPF_K,
             jt: 0,
             jf: 0,
             k: SOCK_TYPE_MASK,
         },
-        // 10: if (type & 0x0f) == SOCK_STREAM -> jump to 12 (ALLOW)
+        // 11: if (type & 0x0f) == SOCK_STREAM -> jump to 14 (ALLOW)
         SockFilter {
             code: BPF_JMP | BPF_JEQ | BPF_K,
-            jt: 1,
+            jt: 2,
             jf: 0,
             k: SOCK_STREAM,
         },
-        // 11: deny UDP/RAW/other non-STREAM IP sockets with EACCES
+        // 12: deny UDP/RAW/other non-STREAM IP sockets with EACCES
         SockFilter {
             code: BPF_RET | BPF_K,
             jt: 0,
             jf: 0,
             k: SECCOMP_RET_ERRNO | EACCES,
         },
-        // 12: allow
+        // 13: deny io_uring_setup with EPERM
+        SockFilter {
+            code: BPF_RET | BPF_K,
+            jt: 0,
+            jf: 0,
+            k: SECCOMP_RET_ERRNO | EPERM,
+        },
+        // 14: allow
         SockFilter {
             code: BPF_RET | BPF_K,
             jt: 0,

@@ -3,6 +3,7 @@ use bytes::Bytes;
 use http_body_util::{BodyExt, Full};
 use hyper::header::CONTENT_TYPE;
 use hyper::{Method, Request, Uri};
+use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
 use hyper_util::client::legacy::{Client, connect::HttpConnector};
 use hyper_util::rt::TokioExecutor;
 use serde_json::json;
@@ -31,7 +32,7 @@ impl PreflightRunner {
 
     async fn call_endpoint(
         &self,
-        client: &Client<HttpConnector, Full<Bytes>>,
+        client: &Client<HttpsConnector<HttpConnector>, Full<Bytes>>,
         endpoint: &str,
         prompt: &str,
     ) -> Result<ModelResponse, AhvError> {
@@ -81,8 +82,16 @@ impl PreflightRunner {
             base_cases.to_vec()
         };
 
-        let client: Client<HttpConnector, Full<Bytes>> =
-            Client::builder(TokioExecutor::new()).build_http();
+        #[allow(deprecated)] // ring avoids aws-lc-rs cmake/nasm build requirements
+        let tls_provider = rustls::crypto::ring::default_provider();
+        let connector = HttpsConnectorBuilder::new()
+            .with_provider_and_webpki_roots(tls_provider)
+            .map_err(|e| AhvError::Runtime(format!("failed to init TLS connector: {e}")))?
+            .https_or_http()
+            .enable_http1()
+            .build();
+        let client: Client<HttpsConnector<HttpConnector>, Full<Bytes>> =
+            Client::builder(TokioExecutor::new()).build(connector);
 
         let mut diffs = Vec::with_capacity(cases.len());
         for case in &cases {

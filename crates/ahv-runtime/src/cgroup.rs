@@ -1,6 +1,8 @@
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::thread;
+use std::time::Duration;
 
 use ahv_core::{AhvError, RuntimePolicy, SessionId};
 
@@ -113,6 +115,9 @@ pub trait CgroupController: Send + Sync {
         &self,
         session: &SessionId,
     ) -> Result<Option<MemoryPressure>, AhvError>;
+    fn kill_all(&self, _session: &SessionId) -> Result<bool, AhvError> {
+        Ok(false)
+    }
     fn cleanup(&self, session: &SessionId) -> Result<(), AhvError>;
 }
 
@@ -297,15 +302,40 @@ impl CgroupController for AdaptiveCgroupController {
         Ok(parse_psi_memory_pressure(&raw))
     }
 
+    fn kill_all(&self, session: &SessionId) -> Result<bool, AhvError> {
+        let Some(dir) = self.session_dir(session) else {
+            return Ok(false);
+        };
+        let kill_file = dir.join("cgroup.kill");
+        match fs::write(kill_file, "1") {
+            Ok(()) => Ok(true),
+            Err(err)
+                if err.kind() == io::ErrorKind::NotFound
+                    || err.kind() == io::ErrorKind::Unsupported
+                    || err.raw_os_error() == Some(22) =>
+            {
+                Ok(false)
+            }
+            Err(err) => Err(AhvError::Io(err)),
+        }
+    }
+
     fn cleanup(&self, session: &SessionId) -> Result<(), AhvError> {
         let Some(dir) = self.session_dir(session) else {
             return Ok(());
         };
-        match fs::remove_dir(&dir) {
-            Ok(()) => Ok(()),
-            Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(()),
-            Err(err) => Err(AhvError::Io(err)),
+        // Retry briefly on EBUSY (16) while killed processes finish tearing down.
+        for attempt in 0..20 {
+            match fs::remove_dir(&dir) {
+                Ok(()) => return Ok(()),
+                Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(()),
+                Err(err) if err.raw_os_error() == Some(16) && attempt < 19 => {
+                    thread::sleep(Duration::from_millis(25));
+                }
+                Err(err) => return Err(AhvError::Io(err)),
+            }
         }
+        Ok(())
     }
 }
 
@@ -327,6 +357,7 @@ mod tests {
             require_ebpf: false,
             strict_cgroups: true,
             allow_direct_network: false,
+            max_file_size_mb: 32,
         };
         let err = controller
             .apply_limits(&SessionId::new(), &policy)

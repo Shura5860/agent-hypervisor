@@ -5,3 +5,6 @@ AGENTS.md
 agent_hypervisor_teknik_mimari_ve_uygulama_plan.md
 **/*.rs.bk
 *.log
+
+__pycache__/
+*.pyc

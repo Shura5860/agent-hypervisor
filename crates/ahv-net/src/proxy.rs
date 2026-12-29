@@ -2,26 +2,217 @@ use std::convert::Infallible;
 use std::future::Future;
 use std::net::SocketAddr;
 use std::path::PathBuf;
+use std::pin::Pin;
 use std::sync::Arc;
+use std::task::{Context, Poll};
+use std::time::Duration;
 
 use ahv_core::{AhvError, AuditEvent, append_audit_event};
 use bytes::Bytes;
 use http_body_util::{BodyExt, Full, Limited, combinators::BoxBody};
-use hyper::body::Incoming;
-use hyper::header::{CONTENT_TYPE, HeaderValue};
+use hyper::body::{Body, Frame, Incoming};
+use hyper::header::{CONNECTION, CONTENT_TYPE, HeaderValue};
 use hyper::server::conn::http1;
 use hyper::service::service_fn;
 use hyper::{Request, Response, StatusCode, Uri};
+use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
 use hyper_util::client::legacy::{Client, connect::HttpConnector};
-use hyper_util::rt::{TokioExecutor, TokioIo};
+use hyper_util::rt::{TokioExecutor, TokioIo, TokioTimer};
 use serde_json::json;
 use tokio::net::TcpListener;
+use tokio::sync::Semaphore;
 
 use crate::embedding::HttpEmbeddingEngine;
 use crate::livelock::{LivelockConfig, SessionRegistry, TurnVerdict, estimate_tokens};
 
 type ProxyBody = BoxBody<Bytes, hyper::Error>;
+type HttpClient = Client<HttpsConnector<HttpConnector>, Full<Bytes>>;
 const MAX_REQUEST_BODY_BYTES: usize = 4 * 1024 * 1024; // 4 MiB
+const HEADER_READ_TIMEOUT: Duration = Duration::from_secs(5);
+const BODY_READ_TIMEOUT: Duration = Duration::from_secs(5);
+const MAX_CONCURRENT_CONNECTIONS: usize = 128;
+const MAX_SSE_LINE_BYTES: usize = 64 * 1024; // 64 KiB
+
+fn extract_sse_usage_tokens(line: &str) -> Option<u64> {
+    let trimmed = line.trim();
+    let payload = trimmed
+        .strip_prefix("data:")
+        .map(str::trim)
+        .unwrap_or(trimmed);
+    if payload.is_empty() || payload == "[DONE]" || !payload.contains("\"usage\"") {
+        return None;
+    }
+    let val: serde_json::Value = serde_json::from_str(payload).ok()?;
+    let usage = val.get("usage")?;
+    if let Some(total) = usage.get("total_tokens").and_then(|v| v.as_u64()) {
+        return Some(total);
+    }
+    let prompt = usage.get("prompt_tokens").and_then(|v| v.as_u64()).unwrap_or(0);
+    let completion = usage
+        .get("completion_tokens")
+        .and_then(|v| v.as_u64())
+        .unwrap_or(0);
+    let sum = prompt.saturating_add(completion);
+    if sum > 0 { Some(sum) } else { None }
+}
+
+fn extract_sse_delta_chars(line: &str) -> usize {
+    let trimmed = line.trim();
+    let payload = trimmed
+        .strip_prefix("data:")
+        .map(str::trim)
+        .unwrap_or(trimmed);
+    if payload.is_empty() || payload == "[DONE]" || !payload.contains("content") {
+        return 0;
+    }
+    let Ok(val) = serde_json::from_str::<serde_json::Value>(payload) else {
+        return 0;
+    };
+    let Some(choices) = val.get("choices").and_then(|c| c.as_array()) else {
+        return 0;
+    };
+    let mut total = 0usize;
+    for choice in choices {
+        if let Some(delta) = choice.get("delta") {
+            if let Some(s) = delta.get("content").and_then(|v| v.as_str()) {
+                total = total.saturating_add(s.len());
+            }
+            if let Some(s) = delta.get("reasoning_content").and_then(|v| v.as_str()) {
+                total = total.saturating_add(s.len());
+            }
+        }
+    }
+    total
+}
+
+struct SseUsageTapBody {
+    inner: Incoming,
+    registry: SessionRegistry,
+    session_id: String,
+    estimated_tokens: u64,
+    estimated_output_chars: usize,
+    line_buf: Vec<u8>,
+    recorded: bool,
+}
+
+impl SseUsageTapBody {
+    fn new(
+        inner: Incoming,
+        registry: SessionRegistry,
+        session_id: String,
+        estimated_tokens: u64,
+    ) -> Self {
+        Self {
+            inner,
+            registry,
+            session_id,
+            estimated_tokens,
+            estimated_output_chars: 0,
+            line_buf: Vec::new(),
+            recorded: false,
+        }
+    }
+
+    fn inspect_chunk(&mut self, data: &[u8]) {
+        if self.recorded {
+            return;
+        }
+        for &b in data {
+            if b == b'\n' {
+                if !self.line_buf.is_empty() {
+                    if let Ok(line) = std::str::from_utf8(&self.line_buf) {
+                        if let Some(actual) = extract_sse_usage_tokens(line) {
+                            self.registry.record_usage_tokens(
+                                &self.session_id,
+                                self.estimated_tokens,
+                                actual,
+                            );
+                            self.recorded = true;
+                            self.line_buf.clear();
+                            return;
+                        }
+                        self.estimated_output_chars = self
+                            .estimated_output_chars
+                            .saturating_add(extract_sse_delta_chars(line));
+                    }
+                    self.line_buf.clear();
+                }
+            } else if self.line_buf.len() < MAX_SSE_LINE_BYTES {
+                self.line_buf.push(b);
+            } else {
+                // Drop oversized partial line to keep memory bounded.
+                self.line_buf.clear();
+            }
+        }
+    }
+
+    fn flush_tail(&mut self) {
+        if self.recorded {
+            return;
+        }
+        if !self.line_buf.is_empty() {
+            if let Ok(line) = std::str::from_utf8(&self.line_buf) {
+                if let Some(actual) = extract_sse_usage_tokens(line) {
+                    self.registry.record_usage_tokens(
+                        &self.session_id,
+                        self.estimated_tokens,
+                        actual,
+                    );
+                    self.recorded = true;
+                    self.line_buf.clear();
+                    return;
+                }
+                self.estimated_output_chars = self
+                    .estimated_output_chars
+                    .saturating_add(extract_sse_delta_chars(line));
+            }
+            self.line_buf.clear();
+        }
+        if self.estimated_output_chars > 0 {
+            let out_tokens = (self.estimated_output_chars as u64).div_ceil(4);
+            let total_est = self.estimated_tokens.saturating_add(out_tokens);
+            self.registry
+                .record_usage_tokens(&self.session_id, self.estimated_tokens, total_est);
+            self.recorded = true;
+        }
+    }
+}
+
+impl Drop for SseUsageTapBody {
+    fn drop(&mut self) {
+        self.flush_tail();
+    }
+}
+
+impl Body for SseUsageTapBody {
+    type Data = Bytes;
+    type Error = hyper::Error;
+
+    fn poll_frame(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+    ) -> Poll<Option<Result<Frame<Self::Data>, Self::Error>>> {
+        match Pin::new(&mut self.inner).poll_frame(cx) {
+            Poll::Ready(Some(Ok(frame))) => {
+                if !self.recorded {
+                    if let Some(data) = frame.data_ref() {
+                        self.inspect_chunk(data);
+                    }
+                }
+                Poll::Ready(Some(Ok(frame)))
+            }
+            Poll::Ready(None) => {
+                self.flush_tail();
+                Poll::Ready(None)
+            }
+            other => other,
+        }
+    }
+
+    fn is_end_stream(&self) -> bool {
+        self.inner.is_end_stream()
+    }
+}
 
 #[derive(Debug, Clone)]
 pub struct ProxyConfig {
@@ -69,11 +260,19 @@ impl A2aProxyServer {
     where
         F: Future<Output = ()> + Send,
     {
-        let client: Client<HttpConnector, Full<Bytes>> =
-            Client::builder(TokioExecutor::new()).build_http();
+        #[allow(deprecated)] // ring avoids aws-lc-rs cmake/nasm build requirements
+        let tls_provider = rustls::crypto::ring::default_provider();
+        let connector = HttpsConnectorBuilder::new()
+            .with_provider_and_webpki_roots(tls_provider)
+            .map_err(|e| AhvError::Runtime(format!("failed to init TLS connector: {e}")))?
+            .https_or_http()
+            .enable_http1()
+            .build();
+        let client: HttpClient = Client::builder(TokioExecutor::new()).build(connector);
         let upstream_base = self.upstream_base;
         let registry = self.registry;
         let audit_dir = self.audit_dir;
+        let conn_permits = Arc::new(Semaphore::new(MAX_CONCURRENT_CONNECTIONS));
 
         tokio::pin!(shutdown);
 
@@ -85,6 +284,11 @@ impl A2aProxyServer {
                 }
                 accepted = self.listener.accept() => {
                     let (stream, _peer) = accepted?;
+                    let Ok(permit) = conn_permits.clone().try_acquire_owned() else {
+                        tracing::warn!(addr = %self.local_addr, "a2a proxy connection limit reached; dropping connection");
+                        drop(stream);
+                        continue;
+                    };
                     let io = TokioIo::new(stream);
                     let client = client.clone();
                     let upstream_base = upstream_base.clone();
@@ -92,6 +296,7 @@ impl A2aProxyServer {
                     let audit_dir = audit_dir.clone();
 
                     tokio::spawn(async move {
+                        let _permit = permit;
                         let service = service_fn(move |req| {
                             handle_request(
                                 req,
@@ -101,7 +306,12 @@ impl A2aProxyServer {
                                 audit_dir.clone(),
                             )
                         });
-                        if let Err(err) = http1::Builder::new().serve_connection(io, service).await {
+                        if let Err(err) = http1::Builder::new()
+                            .timer(TokioTimer::new())
+                            .header_read_timeout(HEADER_READ_TIMEOUT)
+                            .serve_connection(io, service)
+                            .await
+                        {
                             tracing::debug!(error = %err, "proxy connection closed with error");
                         }
                     });
@@ -151,7 +361,7 @@ fn upstream_error_response(message: &str) -> Response<ProxyBody> {
 
 async fn handle_request(
     req: Request<Incoming>,
-    client: Client<HttpConnector, Full<Bytes>>,
+    client: HttpClient,
     upstream_base: String,
     registry: SessionRegistry,
     audit_dir: Option<PathBuf>,
@@ -164,9 +374,14 @@ async fn handle_request(
         .to_string();
 
     let (parts, body) = req.into_parts();
-    let collected = match Limited::new(body, MAX_REQUEST_BODY_BYTES).collect().await {
-        Ok(c) => c.to_bytes(),
-        Err(err) => {
+    let collected = match tokio::time::timeout(
+        BODY_READ_TIMEOUT,
+        Limited::new(body, MAX_REQUEST_BODY_BYTES).collect(),
+    )
+    .await
+    {
+        Ok(Ok(c)) => c.to_bytes(),
+        Ok(Err(err)) => {
             if err.is::<http_body_util::LengthLimitError>() {
                 return Ok(json_abort_response(
                     StatusCode::PAYLOAD_TOO_LARGE,
@@ -177,6 +392,16 @@ async fn handle_request(
             return Ok(upstream_error_response(&format!(
                 "failed to read request body: {err}"
             )));
+        }
+        Err(_) => {
+            let mut resp = json_abort_response(
+                StatusCode::REQUEST_TIMEOUT,
+                "request_body_timeout",
+                "request body read exceeded 5s timeout",
+            );
+            resp.headers_mut()
+                .insert(CONNECTION, HeaderValue::from_static("close"));
+            return Ok(resp);
         }
     };
 
@@ -276,11 +501,13 @@ async fn handle_request(
     };
 
     let (mut resp_parts, resp_body) = upstream_resp.into_parts();
-    let is_json = resp_parts
+    let content_type = resp_parts
         .headers
         .get(CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())
-        .is_some_and(|ct| ct.contains("application/json"));
+        .unwrap_or("");
+    let is_json = content_type.contains("application/json");
+    let is_sse = content_type.contains("text/event-stream");
 
     let out_body: ProxyBody = if is_json {
         match resp_body.collect().await {
@@ -308,8 +535,11 @@ async fn handle_request(
                 )));
             }
         }
+    } else if is_sse {
+        // Stream SSE directly while tapping final usage.total_tokens for budget accounting.
+        SseUsageTapBody::new(resp_body, registry, session_id, estimated_tokens).boxed()
     } else {
-        // Stream non-JSON responses (including SSE) directly without buffering.
+        // Stream non-JSON responses directly without buffering.
         resp_body.boxed()
     };
 
@@ -324,4 +554,42 @@ async fn handle_request(
     }
 
     Ok(Response::from_parts(resp_parts, out_body))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::extract_sse_usage_tokens;
+
+    #[test]
+    fn extracts_sse_total_tokens() {
+        let line = r#"data: {"choices":[],"usage":{"prompt_tokens":10,"completion_tokens":4990,"total_tokens":5000}}"#;
+        assert_eq!(extract_sse_usage_tokens(line), Some(5000));
+    }
+
+    #[test]
+    fn extracts_sse_prompt_plus_completion_fallback() {
+        let line = r#"data: {"choices":[],"usage":{"prompt_tokens":120,"completion_tokens":380}}"#;
+        assert_eq!(extract_sse_usage_tokens(line), Some(500));
+    }
+
+    #[test]
+    fn ignores_non_usage_sse_lines() {
+        assert_eq!(extract_sse_usage_tokens("data: [DONE]"), None);
+        assert_eq!(
+            extract_sse_usage_tokens(r#"data: {"choices":[{"delta":{"content":"hi"}}]}"#),
+            None
+        );
+    }
+
+    #[test]
+    fn extracts_sse_delta_chars_for_fallback_estimation() {
+        use super::extract_sse_delta_chars;
+        assert_eq!(
+            extract_sse_delta_chars(
+                r#"data: {"choices":[{"delta":{"content":"hello world","reasoning_content":"think"}}]}"#
+            ),
+            16
+        );
+        assert_eq!(extract_sse_delta_chars("data: [DONE]"), 0);
+    }
 }

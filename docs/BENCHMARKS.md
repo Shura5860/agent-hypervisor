@@ -30,7 +30,19 @@ Time to execute `target/debug/ahv __net-jail --allow-tcp-port <port> --strict --
 | **p50** | **`2.43 ms`** |
 | **p95** | `4.25 ms` |
 
-## 3. Reproducing Benchmarks & Functional Checks
+## 3. 60-Second Sustained Soak & Audit Rotation (`target/release/ahv`)
+
+Sustained concurrent A2A proxy load paired with live `/api/v1/audit?limit=25` tail reads while forcing a real `> 10 MiB` `audit.jsonl` -> `audit.1.jsonl` rotation.
+
+| Metric | Measured Value |
+| --- | ---: |
+| Duration | `60 s` |
+| Successful proxy POSTs | **`86,922`** (`0` failures, ~1,449 req/s) |
+| Audit tail reads during/after rotation | **`14,487 / 14,487`** (`rotated=true`) |
+| `ahv proxy` RSS (every 10 s) | `8.3 -> 9.8 -> 9.8 -> 10.0 -> 10.1 -> 10.1 MiB` |
+| `ahv serve` RSS (every 10 s) | `6.9 -> 7.3 -> 7.3 -> 7.3 -> 7.3 -> 7.3 MiB` |
+
+## 4. Reproducing Benchmarks & Functional Checks
 
 ```bash
 # Proxy p50 overhead gate (< 2.0 ms)

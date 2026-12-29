@@ -3,28 +3,35 @@ use std::future::Future;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::pin::Pin;
+use std::sync::Arc;
 use std::task::{Context, Poll};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use ahv_core::{AhvError, AuditEvent, append_audit_event};
 use bytes::Bytes;
 use http_body_util::{BodyExt, Full, Limited, combinators::BoxBody};
 use hyper::body::{Body, Frame, Incoming};
-use hyper::header::{CONTENT_LENGTH, CONTENT_TYPE, HOST, HeaderValue};
+use hyper::header::{CONNECTION, CONTENT_LENGTH, CONTENT_TYPE, HOST, HeaderValue};
 use hyper::server::conn::http1;
 use hyper::service::service_fn;
 use hyper::{Request, Response, StatusCode, Uri};
+use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
 use hyper_util::client::legacy::{Client, connect::HttpConnector};
-use hyper_util::rt::{TokioExecutor, TokioIo};
+use hyper_util::rt::{TokioExecutor, TokioIo, TokioTimer};
 use serde_json::json;
 use tokio::net::TcpListener;
+use tokio::sync::Semaphore;
 
 use crate::prefix::{extract_prefix_fingerprint, inject_tenant_prefix};
 use crate::probing::{ProbingGuard, ProbingVerdict};
 use crate::ttft::normalize_ttft_detailed;
 
 type ProxyBody = BoxBody<Bytes, hyper::Error>;
+type HttpClient = Client<HttpsConnector<HttpConnector>, Full<Bytes>>;
 const MAX_REQUEST_BODY_BYTES: usize = 4 * 1024 * 1024; // 4 MiB
+const HEADER_READ_TIMEOUT: Duration = Duration::from_secs(5);
+const BODY_READ_TIMEOUT: Duration = Duration::from_secs(5);
+const MAX_CONCURRENT_CONNECTIONS: usize = 128;
 
 /// Yields the already-read first SSE frame before streaming the remainder of `inner`
 /// without buffering subsequent chunks.
@@ -88,10 +95,18 @@ impl KvGuardProxyServer {
     where
         F: Future<Output = ()> + Send,
     {
-        let client: Client<HttpConnector, Full<Bytes>> =
-            Client::builder(TokioExecutor::new()).build_http();
+        #[allow(deprecated)] // ring avoids aws-lc-rs cmake/nasm build requirements
+        let tls_provider = rustls::crypto::ring::default_provider();
+        let connector = HttpsConnectorBuilder::new()
+            .with_provider_and_webpki_roots(tls_provider)
+            .map_err(|e| AhvError::Runtime(format!("failed to init TLS connector: {e}")))?
+            .https_or_http()
+            .enable_http1()
+            .build();
+        let client: HttpClient = Client::builder(TokioExecutor::new()).build(connector);
         let config = self.config;
         let probing = self.probing;
+        let conn_permits = Arc::new(Semaphore::new(MAX_CONCURRENT_CONNECTIONS));
 
         tokio::pin!(shutdown);
 
@@ -103,6 +118,11 @@ impl KvGuardProxyServer {
                 }
                 accepted = self.listener.accept() => {
                     let (stream, _peer) = accepted?;
+                    let Ok(permit) = conn_permits.clone().try_acquire_owned() else {
+                        tracing::warn!(addr = %self.local_addr, "kv-guard connection limit reached; dropping connection");
+                        drop(stream);
+                        continue;
+                    };
                     let _ = stream.set_nodelay(true);
                     let io = TokioIo::new(stream);
                     let client = client.clone();
@@ -110,10 +130,16 @@ impl KvGuardProxyServer {
                     let probing = probing.clone();
 
                     tokio::spawn(async move {
+                        let _permit = permit;
                         let service = service_fn(move |req| {
                             handle_request(req, client.clone(), config.clone(), probing.clone())
                         });
-                        if let Err(err) = http1::Builder::new().serve_connection(io, service).await {
+                        if let Err(err) = http1::Builder::new()
+                            .timer(TokioTimer::new())
+                            .header_read_timeout(HEADER_READ_TIMEOUT)
+                            .serve_connection(io, service)
+                            .await
+                        {
                             tracing::debug!(error = %err, "kv-guard connection closed with error");
                         }
                     });
@@ -152,7 +178,7 @@ fn json_error_response(
 
 async fn handle_request(
     req: Request<Incoming>,
-    client: Client<HttpConnector, Full<Bytes>>,
+    client: HttpClient,
     config: KvGuardConfig,
     probing: ProbingGuard,
 ) -> Result<Response<ProxyBody>, Infallible> {
@@ -171,9 +197,14 @@ async fn handle_request(
         .map(str::to_string);
 
     let (parts, body) = req.into_parts();
-    let raw_body = match Limited::new(body, MAX_REQUEST_BODY_BYTES).collect().await {
-        Ok(c) => c.to_bytes(),
-        Err(err) => {
+    let raw_body = match tokio::time::timeout(
+        BODY_READ_TIMEOUT,
+        Limited::new(body, MAX_REQUEST_BODY_BYTES).collect(),
+    )
+    .await
+    {
+        Ok(Ok(c)) => c.to_bytes(),
+        Ok(Err(err)) => {
             if err.is::<http_body_util::LengthLimitError>() {
                 return Ok(json_error_response(
                     StatusCode::PAYLOAD_TOO_LARGE,
@@ -188,6 +219,17 @@ async fn handle_request(
                 &format!("failed to read request body: {err}"),
                 None,
             ));
+        }
+        Err(_) => {
+            let mut resp = json_error_response(
+                StatusCode::REQUEST_TIMEOUT,
+                "REQUEST_BODY_TIMEOUT",
+                "request body read exceeded 5s timeout",
+                None,
+            );
+            resp.headers_mut()
+                .insert(CONNECTION, HeaderValue::from_static("close"));
+            return Ok(resp);
         }
     };
 

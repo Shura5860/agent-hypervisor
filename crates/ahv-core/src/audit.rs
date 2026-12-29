@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
@@ -11,9 +12,45 @@ use uuid::Uuid;
 use crate::AhvError;
 
 const AUDIT_FILE_NAME: &str = "audit.jsonl";
-const AUDIT_ROTATED_FILE_NAME: &str = "audit.1.jsonl";
+const AUDIT_CRITICAL_FILE_NAME: &str = "audit-critical.jsonl";
 const AUDIT_LOCK_FILE_NAME: &str = "audit.lock";
 const MAX_AUDIT_BYTES: u64 = 10 * 1024 * 1024; // 10 MiB
+const MAX_AUDIT_ARCHIVES: usize = 3;
+const MAX_CRITICAL_ARCHIVES: usize = 5;
+
+fn is_protected_forensic_event(event: &AuditEvent) -> bool {
+    event.category.eq_ignore_ascii_case("runtime")
+        || event.category.eq_ignore_ascii_case("security")
+}
+
+fn rotate_log_file(base_dir: &Path, stem: &str, max_archives: usize) {
+    if max_archives == 0 {
+        return;
+    }
+    let oldest = base_dir.join(format!("{stem}.{max_archives}.jsonl"));
+    let _ = fs::remove_file(&oldest);
+    for idx in (2..=max_archives).rev() {
+        let src = base_dir.join(format!("{stem}.{}.jsonl", idx - 1));
+        let dst = base_dir.join(format!("{stem}.{idx}.jsonl"));
+        if src.exists() {
+            let _ = fs::rename(&src, &dst);
+        }
+    }
+    let active = base_dir.join(format!("{stem}.jsonl"));
+    let first = base_dir.join(format!("{stem}.1.jsonl"));
+    if active.exists() {
+        let _ = fs::rename(&active, &first);
+    }
+}
+
+fn log_stream_paths(state_dir: &Path, stem: &str, max_archives: usize) -> Vec<PathBuf> {
+    let mut paths = Vec::with_capacity(max_archives + 1);
+    paths.push(state_dir.join(format!("{stem}.jsonl")));
+    for idx in 1..=max_archives {
+        paths.push(state_dir.join(format!("{stem}.{idx}.jsonl")));
+    }
+    paths
+}
 const TAIL_CHUNK_BYTES: usize = 64 * 1024; // 64 KiB
 const PREFLIGHT_DIR_NAME: &str = "preflight";
 const MAX_PREFLIGHT_REPORTS: usize = 50;
@@ -119,10 +156,6 @@ fn audit_log_path(state_dir: &Path) -> PathBuf {
     state_dir.join(AUDIT_FILE_NAME)
 }
 
-fn audit_rotated_path(state_dir: &Path) -> PathBuf {
-    state_dir.join(AUDIT_ROTATED_FILE_NAME)
-}
-
 fn preflight_dir(state_dir: &Path) -> PathBuf {
     state_dir.join(PREFLIGHT_DIR_NAME)
 }
@@ -134,9 +167,7 @@ pub fn append_audit_event(state_dir: &Path, event: &AuditEvent) -> Result<(), Ah
 
     if let Ok(meta) = fs::metadata(&path) {
         if meta.len() >= MAX_AUDIT_BYTES {
-            let rotated = audit_rotated_path(state_dir);
-            let _ = fs::remove_file(&rotated);
-            let _ = fs::rename(&path, &rotated);
+            rotate_log_file(state_dir, "audit", MAX_AUDIT_ARCHIVES);
         }
     }
 
@@ -146,6 +177,20 @@ pub fn append_audit_event(state_dir: &Path, event: &AuditEvent) -> Result<(), Ah
 
     let mut file = OpenOptions::new().create(true).append(true).open(&path)?;
     file.write_all(line.as_bytes())?;
+
+    if is_protected_forensic_event(event) {
+        let crit_path = state_dir.join(AUDIT_CRITICAL_FILE_NAME);
+        if let Ok(meta) = fs::metadata(&crit_path) {
+            if meta.len() >= MAX_AUDIT_BYTES {
+                rotate_log_file(state_dir, "audit-critical", MAX_CRITICAL_ARCHIVES);
+            }
+        }
+        let mut crit_file = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&crit_path)?;
+        crit_file.write_all(line.as_bytes())?;
+    }
     Ok(())
 }
 
@@ -155,9 +200,31 @@ pub fn read_audit_events(
     limit: usize,
 ) -> Result<Vec<AuditEvent>, AhvError> {
     let mut events = Vec::new();
+    let mut seen_ids: HashSet<String> = HashSet::new();
     let max_items = limit.clamp(1, 5_000);
 
-    for path in [audit_log_path(state_dir), audit_rotated_path(state_dir)] {
+    let wants_protected = category.is_some_and(|cat| {
+        cat.eq_ignore_ascii_case("runtime") || cat.eq_ignore_ascii_case("security")
+    });
+    let wants_all = category.is_none_or(|cat| cat.is_empty() || cat.eq_ignore_ascii_case("all"));
+
+    let paths: Vec<PathBuf> = if wants_protected {
+        let mut p = log_stream_paths(state_dir, "audit-critical", MAX_CRITICAL_ARCHIVES);
+        p.extend(log_stream_paths(state_dir, "audit", MAX_AUDIT_ARCHIVES));
+        p
+    } else if wants_all {
+        let mut p = log_stream_paths(state_dir, "audit", MAX_AUDIT_ARCHIVES);
+        p.extend(log_stream_paths(
+            state_dir,
+            "audit-critical",
+            MAX_CRITICAL_ARCHIVES,
+        ));
+        p
+    } else {
+        log_stream_paths(state_dir, "audit", MAX_AUDIT_ARCHIVES)
+    };
+
+    for path in paths {
         if !path.exists() {
             continue;
         }
@@ -202,9 +269,11 @@ pub fn read_audit_events(
                         continue;
                     }
                 }
-                events.push(ev);
-                if events.len() >= max_items {
-                    return Ok(events);
+                if seen_ids.insert(ev.id.clone()) {
+                    events.push(ev);
+                    if events.len() >= max_items {
+                        return Ok(events);
+                    }
                 }
             }
         }
@@ -218,7 +287,7 @@ pub fn read_audit_events(
                             || cat.eq_ignore_ascii_case("all")
                             || ev.category.eq_ignore_ascii_case(cat)
                     });
-                    if matches {
+                    if matches && seen_ids.insert(ev.id.clone()) {
                         events.push(ev);
                     }
                 }
@@ -530,6 +599,49 @@ mod tests {
         let summary = summarize_audit_events(&events);
         assert_eq!(summary.preflight_runs, 1);
         assert_eq!(summary.preflight_failures, 1);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn critical_runtime_events_survive_main_log_rotation_flood() {
+        let dir = temp_dir("critical_survive");
+        let canary = AuditEvent::new(
+            "runtime",
+            "oom_child_killed",
+            "critical",
+            Some("canary-oom".into()),
+            Some("tenant-sec".into()),
+            "OOM watchdog killed child",
+            json!({ "pid": 4242 }),
+        );
+        append_audit_event(&dir, &canary).unwrap();
+
+        // Simulate flooding audit.jsonl across 4 rotations (> MAX_AUDIT_ARCHIVES).
+        for _ in 0..4 {
+            let pad_path = audit_log_path(&dir);
+            let mut f = OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&pad_path)
+                .unwrap();
+            f.write_all(&vec![b'x'; MAX_AUDIT_BYTES as usize]).unwrap();
+            drop(f);
+            let flood = AuditEvent::new(
+                "a2a",
+                "livelock_tripped",
+                "critical",
+                Some("flood".into()),
+                None,
+                "flood event",
+                json!({}),
+            );
+            append_audit_event(&dir, &flood).unwrap();
+        }
+
+        let runtime_events = read_audit_events(&dir, Some("runtime"), 50).unwrap();
+        assert_eq!(runtime_events.len(), 1);
+        assert_eq!(runtime_events[0].session_id.as_deref(), Some("canary-oom"));
 
         let _ = fs::remove_dir_all(&dir);
     }

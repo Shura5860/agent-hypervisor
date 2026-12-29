@@ -3,6 +3,7 @@ use std::future::Future;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
+use std::sync::Arc;
 use std::task::{Context, Poll};
 use std::time::Duration;
 
@@ -24,15 +25,20 @@ use hyper::header::{
 use hyper::server::conn::http1;
 use hyper::service::service_fn;
 use hyper::{Method, Request, Response, StatusCode};
-use hyper_util::rt::TokioIo;
+use hyper_util::rt::{TokioIo, TokioTimer};
 use serde_json::json;
 use tokio::net::TcpListener;
-use tokio::sync::mpsc;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc};
 
 type ApiBody = BoxBody<Bytes, Infallible>;
 
+const HEADER_READ_TIMEOUT: Duration = Duration::from_secs(5);
+const MAX_CONCURRENT_CONNECTIONS: usize = 256;
+const MAX_CONCURRENT_SSE_CLIENTS: usize = 32;
+
 struct ChannelBody {
     rx: mpsc::Receiver<Bytes>,
+    _permit: Option<OwnedSemaphorePermit>,
 }
 
 impl Body for ChannelBody {
@@ -85,6 +91,8 @@ impl ControlPlaneServer {
         F: Future<Output = ()> + Send,
     {
         let config = self.config;
+        let conn_permits = Arc::new(Semaphore::new(MAX_CONCURRENT_CONNECTIONS));
+        let sse_permits = Arc::new(Semaphore::new(MAX_CONCURRENT_SSE_CLIENTS));
         tokio::pin!(shutdown);
 
         loop {
@@ -95,13 +103,27 @@ impl ControlPlaneServer {
                 }
                 accepted = self.listener.accept() => {
                     let (stream, _peer) = accepted?;
+                    let Ok(permit) = conn_permits.clone().try_acquire_owned() else {
+                        tracing::warn!(addr = %self.local_addr, "control plane connection limit reached; dropping connection");
+                        drop(stream);
+                        continue;
+                    };
                     let _ = stream.set_nodelay(true);
                     let io = TokioIo::new(stream);
                     let config = config.clone();
+                    let sse_permits = sse_permits.clone();
 
                     tokio::spawn(async move {
-                        let service = service_fn(move |req| handle_request(req, config.clone()));
-                        if let Err(err) = http1::Builder::new().serve_connection(io, service).await {
+                        let _permit = permit;
+                        let service = service_fn(move |req| {
+                            handle_request(req, config.clone(), sse_permits.clone())
+                        });
+                        if let Err(err) = http1::Builder::new()
+                            .timer(TokioTimer::new())
+                            .header_read_timeout(HEADER_READ_TIMEOUT)
+                            .serve_connection(io, service)
+                            .await
+                        {
                             tracing::debug!(error = %err, "control plane connection closed with error");
                         }
                     });
@@ -256,18 +278,26 @@ fn is_authorized(
     false
 }
 
-async fn handle_request(req: Request<Incoming>, config: ApiConfig) -> Result<Response<ApiBody>, Infallible> {
+async fn handle_request(
+    req: Request<Incoming>,
+    config: ApiConfig,
+    sse_permits: Arc<Semaphore>,
+) -> Result<Response<ApiBody>, Infallible> {
     let origin = req
         .headers()
         .get("origin")
         .and_then(|v| v.to_str().ok())
         .map(str::to_string);
-    let mut resp = handle_request_inner(req, config).await;
+    let mut resp = handle_request_inner(req, config, sse_permits).await;
     apply_trusted_origin(&mut resp, origin.as_deref());
     Ok(resp)
 }
 
-async fn handle_request_inner(req: Request<Incoming>, config: ApiConfig) -> Response<ApiBody> {
+async fn handle_request_inner(
+    req: Request<Incoming>,
+    config: ApiConfig,
+    sse_permits: Arc<Semaphore>,
+) -> Response<ApiBody> {
     if req.method() == Method::OPTIONS {
         let mut resp = Response::new(Full::new(Bytes::new()).boxed());
         *resp.status_mut() = StatusCode::NO_CONTENT;
@@ -311,6 +341,10 @@ async fn handle_request_inner(req: Request<Incoming>, config: ApiConfig) -> Resp
             "version": env!("CARGO_PKG_VERSION"),
             "landlock_net_abi": probe_landlock_net_abi(),
             "udp_seccomp_jail": udp_seccomp_supported(),
+            "io_uring_seccomp_jail": udp_seccomp_supported(),
+            "protected_audit_stream": true,
+            "header_read_timeout_secs": HEADER_READ_TIMEOUT.as_secs(),
+            "max_sse_clients": MAX_CONCURRENT_SSE_CLIENTS,
             "cgroup_backend": detect_cgroup_backend().to_string(),
         });
         return json_response(StatusCode::OK, payload);
@@ -391,6 +425,15 @@ async fn handle_request_inner(req: Request<Incoming>, config: ApiConfig) -> Resp
     }
 
     if method == Method::GET && path == "/api/v1/events" {
+        let Ok(permit) = sse_permits.try_acquire_owned() else {
+            return json_response(
+                StatusCode::SERVICE_UNAVAILABLE,
+                json!({
+                    "error": "sse_limit_reached",
+                    "message": "maximum concurrent SSE subscribers reached",
+                }),
+            );
+        };
         let (tx, rx) = mpsc::channel::<Bytes>(8);
         let state_dir = config.state_dir.clone();
         let interval = config.sse_interval.max(Duration::from_millis(100));
@@ -405,7 +448,13 @@ async fn handle_request_inner(req: Request<Incoming>, config: ApiConfig) -> Resp
                 tokio::time::sleep(interval).await;
             }
         });
-        let mut resp = Response::new(ChannelBody { rx }.boxed());
+        let mut resp = Response::new(
+            ChannelBody {
+                rx,
+                _permit: Some(permit),
+            }
+            .boxed(),
+        );
         *resp.status_mut() = StatusCode::OK;
         resp.headers_mut()
             .insert(CONTENT_TYPE, HeaderValue::from_static("text/event-stream"));

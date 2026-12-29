@@ -95,8 +95,20 @@
 
   function updateAuthBanner() {
     const banner = el("auth-banner");
+    const bannerText = el("auth-banner-text");
+    const bannerBtn = el("auth-banner-btn");
     if (!banner) return;
     if (state.authFailed) {
+      if (bannerText) {
+        bannerText.textContent = "Authentication required. Provide a valid Bearer token to view live sessions.";
+      }
+      if (bannerBtn) bannerBtn.classList.remove("hidden");
+      banner.classList.remove("hidden");
+    } else if (state.sseState === "SSE Limit (503)") {
+      if (bannerText) {
+        bannerText.textContent = "Live event stream unavailable (503): maximum concurrent SSE subscribers reached.";
+      }
+      if (bannerBtn) bannerBtn.classList.add("hidden");
       banner.classList.remove("hidden");
     } else {
       banner.classList.add("hidden");
@@ -484,11 +496,11 @@
       const abiText = state.health.landlock_net_abi != null
         ? `Landlock ABI v${state.health.landlock_net_abi}`
         : "Landlock ABI unavailable";
-      el("top-version").textContent = `v${state.health.version || "0.1.0"}`;
+      el("top-version").textContent = `v${state.health.version || "0.2.1"}`;
       el("top-landlock").textContent = abiText;
 
       el("sec-status").textContent = state.health.status || "ok";
-      el("sec-version").textContent = state.health.version || "0.1.0";
+      el("sec-version").textContent = state.health.version || "0.2.1";
       el("sec-cgroup").textContent = state.health.cgroup_backend || "—";
       el("sec-landlock").textContent = state.health.landlock_net_abi != null
         ? `v${state.health.landlock_net_abi}`
@@ -496,8 +508,20 @@
       const udpEl = el("sec-udp-seccomp");
       if (udpEl) {
         udpEl.textContent = state.health.udp_seccomp_jail
-          ? "Enforced (AF_INET/AF_INET6 non-STREAM -> EACCES)"
+          ? "Enforced (UDP/RAW -> EACCES, io_uring -> EPERM)"
           : "Unsupported on this architecture";
+      }
+      const auditStreamEl = el("sec-audit-stream");
+      if (auditStreamEl) {
+        auditStreamEl.textContent = state.health.protected_audit_stream
+          ? "Enabled (audit-critical.jsonl)"
+          : "Disabled";
+      }
+      const cpLimitsEl = el("sec-cp-limits");
+      if (cpLimitsEl) {
+        const timeoutSecs = state.health.header_read_timeout_secs || 5;
+        const maxSse = state.health.max_sse_clients || 32;
+        cpLimitsEl.textContent = `${timeoutSecs}s timeout / ${maxSse} max SSE`;
       }
 
       el("footer-cgroup").textContent = `cgroup: ${state.health.cgroup_backend || "—"}`;
@@ -507,6 +531,9 @@
     const syncEl = el("top-sync");
     if (state.authFailed) {
       syncEl.textContent = "Auth required";
+      syncEl.classList.add("error");
+    } else if (state.sseState === "SSE Limit (503)") {
+      syncEl.textContent = "SSE Limit (503)";
       syncEl.classList.add("error");
     } else if (state.lastSyncAt) {
       syncEl.textContent = `Synced ${formatTime(state.lastSyncAt)}`;
@@ -736,10 +763,26 @@
           renderHealthAndChrome();
           return;
         }
+        if (probe.status === 200) {
+          const ac = new AbortController();
+          try {
+            const sseProbe = await fetch(url, { signal: ac.signal });
+            if (sseProbe.status === 503) {
+              state.sseState = "SSE Limit (503)";
+              state.lastError = "503 Service Unavailable (max SSE subscribers reached)";
+              updateAuthBanner();
+              renderHealthAndChrome();
+              return;
+            }
+          } finally {
+            ac.abort();
+          }
+        }
       } catch {
         // Network error; let EventSource retry automatically.
       }
       state.sseState = "SSE Reconnecting";
+      updateAuthBanner();
       renderHealthAndChrome();
     };
 
